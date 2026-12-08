@@ -1,19 +1,495 @@
-import { ClipboardList } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ClipboardList,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react'
+import { catalogService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
+import InlineNotice from '../../components/InlineNotice'
 import PageHeader from '../../components/PageHeader'
+import type {
+  CatalogProduct,
+  RecordStatus,
+  ShoppingList,
+  ShoppingListItem,
+  ShoppingListItemDraft,
+} from '../../domain/entities/catalog'
+import { normalizeSearchText } from '../../domain/validation/catalog'
+import ItemForm from './ItemForm'
+import ListForm from './ListForm'
+
+type Notice = { kind: 'success' | 'error'; text: string }
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(value))
+}
+
+function quantityLabel(item: ShoppingListItem): string {
+  const quantity = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(
+    item.plannedQuantity,
+  )
+  if (item.plannedUnit === 'pacote') return `${quantity} pacote${item.plannedQuantity === 1 ? '' : 's'}`
+  const unit = item.plannedUnit === 'l' ? 'L' : item.plannedUnit === 'unidade' ? 'un.' : item.plannedUnit
+  return `${quantity} ${unit}`
+}
 
 function ListsPage() {
+  const [lists, setLists] = useState<ShoppingList[]>([])
+  const [products, setProducts] = useState<CatalogProduct[]>([])
+  const [selectedListId, setSelectedListId] = useState('')
+  const [selectedItems, setSelectedItems] = useState<ShoppingListItem[]>([])
+  const [search, setSearch] = useState('')
+  const [itemSearch, setItemSearch] = useState('')
+  const [status, setStatus] = useState<RecordStatus>('active')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [showListForm, setShowListForm] = useState(false)
+  const [listToEdit, setListToEdit] = useState<ShoppingList | null>(null)
+  const [showItemForm, setShowItemForm] = useState(false)
+  const [itemToEdit, setItemToEdit] = useState<ShoppingListItem | undefined>(undefined)
+
+  const reloadLists = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const [nextLists, nextProducts] = await Promise.all([
+        shoppingListService.list({ status: 'all' }),
+        catalogService.listProducts({ status: 'all' }),
+      ])
+      setLists(nextLists)
+      setProducts(nextProducts)
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Não foi possível carregar as listas.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  const openList = useCallback(async (id: string) => {
+    setNotice(null)
+    try {
+      await shoppingListService.markUsed(id)
+      const opened = await shoppingListService.getById(id)
+      if (!opened) return
+      setSelectedListId(id)
+      setSelectedItems(opened.items)
+      setLists((current) =>
+        current.map((list) =>
+          list.id === id
+            ? { ...list, lastUsedAt: new Date().toISOString() }
+            : list,
+        ),
+      )
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Não foi possível abrir a lista.',
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    void reloadLists()
+  }, [reloadLists])
+
+  const reloadSelectedItems = useCallback(async () => {
+    if (!selectedListId) return
+    const opened = await shoppingListService.getById(selectedListId)
+    if (opened) setSelectedItems(opened.items)
+  }, [selectedListId])
+
+  const selectedList = lists.find((list) => list.id === selectedListId)
+
+  const filteredLists = useMemo(() => {
+    const query = normalizeSearchText(search)
+    return lists.filter((list) => {
+      if (status === 'active' && list.isArchived) return false
+      if (status === 'archived' && !list.isArchived) return false
+      return !query || normalizeSearchText(list.name).includes(query)
+    })
+  }, [lists, search, status])
+
+  const filteredItems = useMemo(() => {
+    const query = normalizeSearchText(itemSearch)
+    return selectedItems.filter((item) =>
+      !query ||
+      normalizeSearchText(
+        `${item.description} ${item.brandSnapshot ?? ''} ${item.presentationLabelSnapshot ?? ''}`,
+      ).includes(query),
+    )
+  }, [selectedItems, itemSearch])
+
+  const saveList = async (draft: { name: string }) => {
+    if (listToEdit) {
+      await shoppingListService.update(listToEdit.id, draft)
+    } else {
+      const created = await shoppingListService.create(draft)
+      setSelectedListId(created.id)
+      setSelectedItems([])
+    }
+    setShowListForm(false)
+    setListToEdit(null)
+    setNotice({ kind: 'success', text: listToEdit ? 'Lista atualizada.' : 'Lista criada.' })
+    await reloadLists()
+  }
+
+  const saveItem = async (draft: ShoppingListItemDraft) => {
+    if (!selectedListId) return
+    if (itemToEdit) {
+      await shoppingListService.updateItem(selectedListId, itemToEdit.id, draft)
+    } else {
+      await shoppingListService.addItem(selectedListId, draft)
+    }
+    setShowItemForm(false)
+    setItemToEdit(undefined)
+    setNotice({ kind: 'success', text: itemToEdit ? 'Item atualizado.' : 'Item adicionado.' })
+    await reloadSelectedItems()
+  }
+
+  const toggleArchive = async (list: ShoppingList) => {
+    const archived = !list.isArchived
+    if (!window.confirm(`Deseja ${archived ? 'arquivar' : 'reativar'} “${list.name}”?`)) return
+    try {
+      await shoppingListService.archive(list.id, archived)
+      setNotice({
+        kind: 'success',
+        text: archived ? 'Lista arquivada.' : 'Lista reativada.',
+      })
+      if (archived && selectedListId === list.id) setSelectedListId('')
+      await reloadLists()
+    } catch (error) {
+      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Não foi possível atualizar a lista.' })
+    }
+  }
+
+  const toggleChecked = async (item: ShoppingListItem) => {
+    if (!selectedListId) return
+    await shoppingListService.setItemChecked(selectedListId, item.id, !item.checked)
+    await reloadSelectedItems()
+  }
+
+  const removeItem = async (item: ShoppingListItem) => {
+    if (!selectedListId) return
+    if (!window.confirm(`Deseja remover “${item.description}” desta lista?`)) return
+    await shoppingListService.removeItem(selectedListId, item.id)
+    setNotice({ kind: 'success', text: 'Item removido.' })
+    await reloadSelectedItems()
+  }
+
+  const moveItem = async (item: ShoppingListItem, direction: 'up' | 'down') => {
+    if (!selectedListId) return
+    await shoppingListService.moveItem(selectedListId, item.id, direction)
+    await reloadSelectedItems()
+  }
+
+  const openNewList = () => {
+    setListToEdit(null)
+    setShowListForm(true)
+  }
+
+  const openEditList = (list: ShoppingList) => {
+    setListToEdit(list)
+    setShowListForm(true)
+  }
+
+  const openNewItem = () => {
+    setItemToEdit(undefined)
+    setShowItemForm(true)
+  }
+
+  const openEditItem = (item: ShoppingListItem) => {
+    setItemToEdit(item)
+    setShowItemForm(true)
+  }
+
+  if (selectedList) {
+    return (
+      <>
+        <div className="feature-heading">
+          <PageHeader
+            eyebrow="LISTA DE COMPRAS"
+            title={selectedList.name}
+            description={`Criada em ${formatDate(selectedList.createdAt)} · atualizada em ${formatDate(selectedList.updatedAt)}`}
+          />
+          <div className="feature-heading-action flex gap-2">
+            <button type="button" className="secondary-button" onClick={() => setSelectedListId('')}>
+              Todas as listas
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={openNewItem}
+              disabled={selectedList.isArchived}
+            >
+              <Plus size={17} aria-hidden="true" />
+              Adicionar item
+            </button>
+          </div>
+        </div>
+
+        {notice && <div className="mb-4"><InlineNotice kind={notice.kind}>{notice.text}</InlineNotice></div>}
+
+        <div className="filter-toolbar mb-4">
+          <label className="search-field">
+            <Search size={17} aria-hidden="true" />
+            <span className="sr-only">Pesquisar itens da lista</span>
+            <input
+              type="search"
+              placeholder="Pesquisar itens da lista"
+              value={itemSearch}
+              onChange={(event) => setItemSearch(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => openEditList(selectedList)}
+          >
+            <Pencil size={15} aria-hidden="true" />
+            Editar lista
+          </button>
+        </div>
+
+        {selectedList.isArchived && (
+          <div className="mb-4">
+            <InlineNotice kind="error">Esta lista está arquivada. Reative-a para adicionar ou alterar itens.</InlineNotice>
+          </div>
+        )}
+
+        {filteredItems.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title={itemSearch ? 'Nenhum item encontrado' : 'Esta lista está vazia'}
+            description={
+              itemSearch
+                ? 'Tente outra descrição ou apresentação.'
+                : 'Use o botão Adicionar item para incluir produtos do catálogo ou itens avulsos.'
+            }
+          />
+        ) : (
+          <div className="shopping-list-items">
+            {filteredItems.map((item, index) => (
+              <article
+                key={item.id}
+                className={`shopping-list-item ${item.checked ? 'shopping-list-item-checked' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="shopping-check"
+                  aria-label={`${item.checked ? 'Desmarcar' : 'Marcar'} ${item.description}`}
+                  onClick={() => void toggleChecked(item)}
+                  disabled={selectedList.isArchived}
+                >
+                  {item.checked && <Check size={16} aria-hidden="true" />}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <h2>{item.description}</h2>
+                  <p>
+                    {item.presentationLabelSnapshot && (
+                      <span>{item.presentationLabelSnapshot} · </span>
+                    )}
+                    {quantityLabel(item)}
+                  </p>
+                  {item.brandSnapshot && <span className="shopping-item-brand">{item.brandSnapshot}</span>}
+                </div>
+                <div className="shopping-item-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Mover ${item.description} para cima`}
+                    onClick={() => void moveItem(item, 'up')}
+                    disabled={index === 0 || selectedList.isArchived}
+                  >
+                    <ArrowUp size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Mover ${item.description} para baixo`}
+                    onClick={() => void moveItem(item, 'down')}
+                    disabled={index === filteredItems.length - 1 || selectedList.isArchived}
+                  >
+                    <ArrowDown size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Editar ${item.description}`}
+                    onClick={() => openEditItem(item)}
+                    disabled={selectedList.isArchived}
+                  >
+                    <Pencil size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button shopping-item-remove"
+                    aria-label={`Remover ${item.description}`}
+                    onClick={() => void removeItem(item)}
+                    disabled={selectedList.isArchived}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+
+        {showListForm && (
+          <ListForm
+            list={listToEdit ?? undefined}
+            onClose={() => {
+              setShowListForm(false)
+              setListToEdit(null)
+            }}
+            onSave={saveList}
+          />
+        )}
+        {showItemForm && (
+          <ItemForm
+            products={products}
+            item={itemToEdit}
+            onClose={() => {
+              setShowItemForm(false)
+              setItemToEdit(undefined)
+            }}
+            onSave={saveItem}
+          />
+        )}
+      </>
+    )
+  }
+
+  const latest = filteredLists.find((list) => !list.isArchived)
+
   return (
     <>
-      <PageHeader
-        title="Minhas listas"
-        description="Planeje suas próximas compras e mantenha tudo o que precisa em um só lugar."
-      />
-      <EmptyState
-        icon={ClipboardList}
-        title="Suas listas começam aqui"
-        description="Quando a organização de listas estiver disponível, suas listas de compras aparecerão nesta área."
-      />
+      <div className="feature-heading">
+        <PageHeader
+          title="Minhas listas"
+          description="Planeje suas próximas compras e mantenha tudo o que precisa em um só lugar."
+        />
+        <button type="button" className="primary-button feature-heading-action" onClick={openNewList}>
+          <Plus size={17} aria-hidden="true" />
+          Nova lista
+        </button>
+      </div>
+
+      {notice && <div className="mb-4"><InlineNotice kind={notice.kind}>{notice.text}</InlineNotice></div>}
+
+      {latest && (
+        <button type="button" className="continue-list-card" onClick={() => void openList(latest.id)}>
+          <span className="continue-list-icon"><ClipboardList size={20} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block text-[11px] font-extrabold uppercase tracking-[0.12em] text-muted">Última lista utilizada</span>
+            <strong className="mt-1 block truncate text-sm text-ink">{latest.name}</strong>
+          </span>
+          <span className="text-xs font-bold text-leaf">Abrir</span>
+        </button>
+      )}
+
+      {loadError && (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <InlineNotice kind="error">{loadError}</InlineNotice>
+          <button type="button" className="secondary-button" onClick={() => void reloadLists()}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
+      <div className="filter-toolbar mb-4">
+        <label className="search-field">
+          <Search size={17} aria-hidden="true" />
+          <span className="sr-only">Pesquisar listas</span>
+          <input
+            type="search"
+            placeholder="Pesquisar listas"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+        <select
+          aria-label="Filtrar listas por situação"
+          className="filter-control"
+          value={status}
+          onChange={(event) => setStatus(event.target.value as RecordStatus)}
+        >
+          <option value="active">Ativas</option>
+          <option value="archived">Arquivadas</option>
+          <option value="all">Todas</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <div className="empty-state-card" role="status">Carregando listas...</div>
+      ) : filteredLists.length === 0 ? (
+        <EmptyState
+          icon={ClipboardList}
+          title={search ? 'Nenhuma lista encontrada' : 'Suas listas começam aqui'}
+          description={
+            search
+              ? 'Tente outro nome ou altere o filtro de situação.'
+              : 'Crie uma lista para organizar os itens da próxima compra.'
+          }
+        />
+      ) : (
+        <div className="shopping-list-grid">
+          {filteredLists.map((list) => (
+            <article key={list.id} className="shopping-list-card">
+              <button type="button" className="shopping-list-card-main" onClick={() => void openList(list.id)}>
+                <span className="shopping-list-card-icon"><ClipboardList size={19} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1 text-left">
+                  <strong>{list.name}</strong>
+                  {list.isArchived && <span className="shopping-list-status">Arquivada</span>}
+                  <small>Criada em {formatDate(list.createdAt)} · atualizada em {formatDate(list.updatedAt)}</small>
+                </span>
+              </button>
+              <div className="shopping-list-card-actions">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Editar ${list.name}`}
+                  onClick={() => openEditList(list)}
+                >
+                  <Pencil size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`${list.isArchived ? 'Reativar' : 'Arquivar'} ${list.name}`}
+                  onClick={() => void toggleArchive(list)}
+                >
+                  {list.isArchived ? <ArchiveRestore size={16} aria-hidden="true" /> : <Archive size={16} aria-hidden="true" />}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {showListForm && (
+        <ListForm
+          list={listToEdit ?? undefined}
+          onClose={() => {
+            setShowListForm(false)
+            setListToEdit(null)
+          }}
+          onSave={saveList}
+        />
+      )}
     </>
   )
 }

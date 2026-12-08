@@ -15,15 +15,15 @@ function SettingsPage() {
         <div className="max-w-2xl">
           <p className="section-kicker">PRIVACIDADE E DADOS</p>
           <h2 className="mt-2 text-lg font-extrabold tracking-[-0.035em] text-ink">
-            Sem cadastro ou sincronização
+            Seus dados ficam neste dispositivo
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
-            A primeira versão está sendo planejada para manter os dados no dispositivo. Banco local,
-            backup e lembretes serão implementados nas etapas correspondentes.
+            Produtos, apresentações, categorias e supermercados são salvos localmente no navegador.
+            Não há conta, servidor externo ou sincronização entre dispositivos.
           </p>
           <p className="mt-4 rounded-xl bg-[#f5f6f2] px-4 py-3 text-xs leading-5 text-muted">
-            Até esses recursos estarem prontos, esta tela é apenas informativa. Nenhuma preferência
-            ou dado de compra é salvo nesta etapa visual.
+            Limpar os dados do navegador ou trocar de perfil/dispositivo pode remover esses registros.
+            Backup e restauração ainda serão adicionados em uma próxima etapa.
           </p>
         </div>
       </section>
