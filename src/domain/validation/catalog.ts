@@ -1,0 +1,147 @@
+import type {
+  CategoryDraft,
+  PackageUnit,
+  ProductDraft,
+  ProductPresentationDraft,
+  StoreDraft,
+} from '../entities/catalog'
+
+export type FieldErrors = Record<string, string>
+
+export class CatalogValidationError extends Error {
+  readonly fieldErrors: FieldErrors
+
+  constructor(fieldErrors: FieldErrors) {
+    super('Revise os campos destacados.')
+    this.name = 'CatalogValidationError'
+    this.fieldErrors = fieldErrors
+  }
+}
+
+export class CatalogNotFoundError extends Error {
+  constructor(entityName: string) {
+    super(`${entityName} não encontrado. Atualize a tela e tente novamente.`)
+    this.name = 'CatalogNotFoundError'
+  }
+}
+
+export class DuplicateCategoryError extends Error {
+  constructor() {
+    super('Já existe uma categoria ativa com esse nome.')
+    this.name = 'DuplicateCategoryError'
+  }
+}
+
+const packageUnits: PackageUnit[] = ['g', 'kg', 'ml', 'l', 'unidade']
+
+export function isPackageUnit(value: string): value is PackageUnit {
+  return packageUnits.some((unit) => unit === value)
+}
+
+export function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toLocaleLowerCase('pt-BR')
+}
+
+function optionalText(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+function packageLabel(quantity: number, unit: PackageUnit): string {
+  const amount = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(quantity)
+  const unitLabel = unit === 'l' ? 'L' : unit === 'unidade' ? 'un.' : unit
+  return `${amount} ${unitLabel}`
+}
+
+export function validateProductDraft(draft: ProductDraft): ProductDraft {
+  const fieldErrors: FieldErrors = {}
+  const name = draft.name.trim()
+  const brand = optionalText(draft.brand)
+
+  if (!name) fieldErrors.name = 'Informe o nome do produto.'
+  else if (name.length > 120) fieldErrors.name = 'Use no máximo 120 caracteres.'
+  if (brand && brand.length > 80) fieldErrors.brand = 'Use no máximo 80 caracteres.'
+  if (draft.presentations.length > 30) {
+    fieldErrors.presentations = 'Adicione no máximo 30 apresentações por produto.'
+  }
+
+  const presentationErrors: FieldErrors = {}
+  const barcodes = new Set<string>()
+  const presentations: ProductPresentationDraft[] = draft.presentations.map((presentation, index) => {
+    const key = `presentation-${index}`
+    const { packageQuantity, packageUnit } = presentation
+    const barcode = optionalText(presentation.barcode)
+
+    if (!Number.isFinite(packageQuantity) || packageQuantity <= 0 || packageQuantity > 1_000_000_000) {
+      presentationErrors[`${key}-quantity`] = 'Informe uma quantidade maior que zero.'
+    }
+    if (!packageUnits.includes(packageUnit)) {
+      presentationErrors[`${key}-unit`] = 'Selecione uma unidade válida.'
+    } else if (packageUnit === 'unidade' && !Number.isInteger(packageQuantity)) {
+      presentationErrors[`${key}-quantity`] = 'A quantidade de unidades deve ser inteira.'
+    }
+    if (barcode && !/^\d{8,14}$/.test(barcode)) {
+      presentationErrors[`${key}-barcode`] = 'Use de 8 a 14 números, sem espaços.'
+    } else if (barcode && barcodes.has(barcode)) {
+      presentationErrors[`${key}-barcode`] = 'Este código já foi informado neste produto.'
+    }
+    if (barcode) barcodes.add(barcode)
+
+    return {
+      ...(presentation.id ? { id: presentation.id } : {}),
+      packageQuantity,
+      packageUnit,
+      ...(barcode ? { barcode } : {}),
+    }
+  })
+
+  if (Object.keys(fieldErrors).length > 0 || Object.keys(presentationErrors).length > 0) {
+    throw new CatalogValidationError({ ...fieldErrors, ...presentationErrors })
+  }
+
+  return {
+    name,
+    ...(brand ? { brand } : {}),
+    ...(draft.categoryId ? { categoryId: draft.categoryId } : {}),
+    presentations,
+  }
+}
+
+export function validateCategoryDraft(draft: CategoryDraft): CategoryDraft {
+  const name = draft.name.trim()
+  if (!name) throw new CatalogValidationError({ name: 'Informe o nome da categoria.' })
+  if (name.length > 80) {
+    throw new CatalogValidationError({ name: 'Use no máximo 80 caracteres.' })
+  }
+  return { name }
+}
+
+export function validateStoreDraft(draft: StoreDraft): StoreDraft {
+  const fieldErrors: FieldErrors = {}
+  const name = draft.name.trim()
+  const locationLabel = optionalText(draft.locationLabel)
+  const notes = optionalText(draft.notes)
+
+  if (!name) fieldErrors.name = 'Informe o nome do supermercado.'
+  else if (name.length > 100) fieldErrors.name = 'Use no máximo 100 caracteres.'
+  if (locationLabel && locationLabel.length > 100) {
+    fieldErrors.locationLabel = 'Use no máximo 100 caracteres.'
+  }
+  if (notes && notes.length > 500) fieldErrors.notes = 'Use no máximo 500 caracteres.'
+
+  if (Object.keys(fieldErrors).length > 0) throw new CatalogValidationError(fieldErrors)
+
+  return {
+    name,
+    ...(locationLabel ? { locationLabel } : {}),
+    ...(notes ? { notes } : {}),
+  }
+}
+
+export function getPresentationLabel(quantity: number, unit: PackageUnit): string {
+  return packageLabel(quantity, unit)
+}

@@ -1,0 +1,42 @@
+import Dexie, { type Table } from 'dexie'
+import type { Category, Product, ProductPresentation, Store } from '../../domain/entities/catalog'
+
+export const DATABASE_NAME = 'preco-certo'
+
+export class PriceCertoDatabase extends Dexie {
+  products!: Table<Product, string>
+  productPresentations!: Table<ProductPresentation, string>
+  categories!: Table<Category, string>
+  stores!: Table<Store, string>
+
+  constructor(name = DATABASE_NAME) {
+    super(name)
+
+    this.version(1).stores({
+      products: 'id,name,brand,categoryId,createdAt,updatedAt',
+      productPresentations: 'id,productId,barcode,createdAt,updatedAt',
+      categories: 'id,name,createdAt,updatedAt',
+      stores: 'id,name,locationLabel,createdAt,updatedAt',
+    })
+
+    this.version(2)
+      .stores({
+        products: 'id,name,brand,categoryId,isArchived,createdAt,updatedAt',
+        productPresentations: 'id,productId,barcode,isArchived,createdAt,updatedAt',
+        categories: 'id,name,isArchived,createdAt,updatedAt',
+        stores: 'id,name,locationLabel,isArchived,createdAt,updatedAt',
+      })
+      .upgrade(async (transaction) => {
+        const tableNames = ['products', 'productPresentations', 'categories', 'stores']
+        await Promise.all(
+          tableNames.map((tableName) =>
+            transaction.table(tableName).toCollection().modify((record: Record<string, unknown>) => {
+              if (typeof record.isArchived !== 'boolean') record.isArchived = false
+            }),
+          ),
+        )
+      })
+  }
+}
+
+export const database = new PriceCertoDatabase()
