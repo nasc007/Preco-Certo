@@ -3,6 +3,7 @@ import type {
   Category,
   Product,
   ProductPresentation,
+  PriceObservation,
   ShoppingList,
   ShoppingListItem,
   Store,
@@ -17,6 +18,7 @@ export class PriceCertoDatabase extends Dexie {
   stores!: Table<Store, string>
   shoppingLists!: Table<ShoppingList, string>
   shoppingListItems!: Table<ShoppingListItem, string>
+  priceObservations!: Table<PriceObservation, string>
 
   constructor(name = DATABASE_NAME) {
     super(name)
@@ -50,6 +52,10 @@ export class PriceCertoDatabase extends Dexie {
           ),
         )
       })
+
+    this.version(4).stores({
+      priceObservations: 'id,productId,presentationId,storeId,observedAt,createdAt',
+    })
   }
 }
 

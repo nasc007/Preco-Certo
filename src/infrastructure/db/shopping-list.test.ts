@@ -165,7 +165,7 @@ describe('shopping list persistence', () => {
     const upgraded = new PriceCertoDatabase(databaseName)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(3)
+      expect(upgraded.verno).toBe(4)
       expect(await upgraded.products.get('legacy-product')).toMatchObject({
         id: 'legacy-product',
         isArchived: false,

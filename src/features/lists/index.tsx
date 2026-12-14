@@ -6,25 +6,31 @@ import {
   ArrowUp,
   Check,
   ClipboardList,
+  CircleDollarSign,
   Pencil,
   Plus,
   Search,
   Trash2,
 } from 'lucide-react'
-import { catalogService, shoppingListService } from '../../app/container'
+import { catalogService, priceService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
 import PageHeader from '../../components/PageHeader'
 import type {
   CatalogProduct,
+  Category,
+  PriceObservationDraft,
   RecordStatus,
   ShoppingList,
   ShoppingListItem,
   ShoppingListItemDraft,
+  Store,
+  ProductDraft,
 } from '../../domain/entities/catalog'
 import { normalizeSearchText } from '../../domain/validation/catalog'
 import ItemForm from './ItemForm'
 import ListForm from './ListForm'
+import PriceForm from '../prices/PriceForm'
 
 type Notice = { kind: 'success' | 'error'; text: string }
 
@@ -48,6 +54,8 @@ function quantityLabel(item: ShoppingListItem): string {
 function ListsPage() {
   const [lists, setLists] = useState<ShoppingList[]>([])
   const [products, setProducts] = useState<CatalogProduct[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [stores, setStores] = useState<Store[]>([])
   const [selectedListId, setSelectedListId] = useState('')
   const [selectedItems, setSelectedItems] = useState<ShoppingListItem[]>([])
   const [search, setSearch] = useState('')
@@ -60,17 +68,22 @@ function ListsPage() {
   const [listToEdit, setListToEdit] = useState<ShoppingList | null>(null)
   const [showItemForm, setShowItemForm] = useState(false)
   const [itemToEdit, setItemToEdit] = useState<ShoppingListItem | undefined>(undefined)
+  const [itemToRecordPrice, setItemToRecordPrice] = useState<ShoppingListItem | undefined>(undefined)
 
   const reloadLists = useCallback(async () => {
     setLoading(true)
     setLoadError('')
     try {
-      const [nextLists, nextProducts] = await Promise.all([
+      const [nextLists, nextProducts, nextCategories, nextStores] = await Promise.all([
         shoppingListService.list({ status: 'all' }),
         catalogService.listProducts({ status: 'all' }),
+        catalogService.listCategories('all'),
+        catalogService.listStores({ status: 'all' }),
       ])
       setLists(nextLists)
       setProducts(nextProducts)
+      setCategories(nextCategories)
+      setStores(nextStores)
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Não foi possível carregar as listas.')
     } finally {
@@ -157,6 +170,21 @@ function ListsPage() {
     setItemToEdit(undefined)
     setNotice({ kind: 'success', text: itemToEdit ? 'Item atualizado.' : 'Item adicionado.' })
     await reloadSelectedItems()
+  }
+
+  const recordPaidPrice = async (draft: PriceObservationDraft) => {
+    await priceService.recordFromPurchase(draft)
+    setItemToRecordPrice(undefined)
+    setNotice({
+      kind: 'success',
+      text: 'Preço pago salvo como observação. Nenhuma compra ou despesa foi criada.',
+    })
+  }
+
+  const createProductForPrice = async (draft: ProductDraft) => {
+    const product = await catalogService.createProduct(draft)
+    await reloadLists()
+    return product
   }
 
   const toggleArchive = async (list: ShoppingList) => {
@@ -262,6 +290,9 @@ function ListsPage() {
             Editar lista
           </button>
         </div>
+        <p className="mb-3 text-xs leading-5 text-muted">
+          Em produtos do catálogo, use “Registrar preço pago” após a compra para guardar o valor como observação. Isso não cria uma compra nem uma despesa.
+        </p>
 
         {selectedList.isArchived && (
           <div className="mb-4">
@@ -333,6 +364,24 @@ function ListsPage() {
                   >
                     <Pencil size={16} aria-hidden="true" />
                   </button>
+                  {item.productId && item.presentationId &&
+                    !selectedList.isArchived &&
+                    products.some((product) =>
+                      product.id === item.productId &&
+                      !product.isArchived &&
+                      product.presentations.some((presentation) => presentation.id === item.presentationId),
+                    ) && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Registrar preço pago de ${item.description}`}
+                      title="Registrar preço pago"
+                      onClick={() => setItemToRecordPrice(item)}
+                      disabled={selectedList.isArchived}
+                    >
+                      <CircleDollarSign size={16} aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="icon-button shopping-item-remove"
@@ -367,6 +416,18 @@ function ListsPage() {
               setItemToEdit(undefined)
             }}
             onSave={saveItem}
+          />
+        )}
+        {itemToRecordPrice && (
+          <PriceForm
+            products={products}
+            categories={categories}
+            stores={stores}
+            initialProductId={itemToRecordPrice.productId}
+            initialPresentationId={itemToRecordPrice.presentationId}
+            onClose={() => setItemToRecordPrice(undefined)}
+            onCreateProduct={createProductForPrice}
+            onSave={recordPaidPrice}
           />
         )}
       </>

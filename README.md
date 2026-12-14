@@ -83,8 +83,8 @@ Os registros de catálogo e listas ficam no IndexedDB do perfil atual do navegad
 
 ## Escopo atual
 
-Implementados: cadastro, edição, pesquisa, filtros e arquivamento de produtos comerciais, apresentações, categorias e supermercados. Nesta etapa também estão disponíveis a criação e o arquivamento de listas, itens do catálogo ou avulsos, apresentações preservadas, quantidade planejada, marcação organizacional, pesquisa, edição, remoção e ordenação dos itens.
+Implementados: cadastro, edição, pesquisa, filtros e arquivamento de produtos comerciais, apresentações, categorias e supermercados. Também estão disponíveis listas com itens cadastrados ou avulsos e registro local de preços por produto, apresentação e supermercado. O comparador normaliza massa, volume e unidade, indica a atualidade dos registros e estima cestas com cobertura explícita; também permite simular a divisão da lista entre dois supermercados. Registrar preço não cria compra nem despesa.
 
-Ainda fora do escopo: observações de preços, compras/despesas, comparador, relatórios com dados, backup/restauração e instalação/offline como PWA. Esta versão não contém registros de exemplo.
+Ainda fora do escopo: fluxo de compras realizadas e despesas, relatórios com dados, backup/restauração e instalação/offline como PWA. A partir de uma lista, o usuário pode registrar um preço pago como observação, sem transformar a marcação do item em compra. Esta versão não contém registros de exemplo.
 
 O planejamento técnico aprovado está em [`docs/arquitetura-tecnica.md`](docs/arquitetura-tecnica.md).

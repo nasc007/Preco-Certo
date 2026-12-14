@@ -3,6 +3,7 @@ import type {
   PackageUnit,
   ProductDraft,
   ProductPresentationDraft,
+  PriceObservationDraft,
   ShoppingListDraft,
   ShoppingListItemDraft,
   StoreDraft,
@@ -182,6 +183,7 @@ export function validateShoppingListItemDraft(draft: ShoppingListItemDraft): Sho
   else if (description.length > 160) {
     fieldErrors.description = 'Use no máximo 160 caracteres.'
   }
+
   if (!Number.isFinite(draft.plannedQuantity) || draft.plannedQuantity <= 0 || draft.plannedQuantity > 1_000_000) {
     fieldErrors.plannedQuantity = 'Informe uma quantidade maior que zero.'
   }
@@ -203,5 +205,55 @@ export function validateShoppingListItemDraft(draft: ShoppingListItemDraft): Sho
   return {
     ...draft,
     description,
+  }
+}
+
+export function parsePriceInputToCents(value: string): number | undefined {
+  let normalized = value.trim().replace(/^\s*R\$\s*/i, '').replace(/\s/g, '')
+  if (!normalized) return undefined
+
+  if (normalized.includes(',') && normalized.includes('.')) {
+    normalized = normalized.replace(/\./g, '').replace(',', '.')
+  } else if (normalized.includes(',')) {
+    normalized = normalized.replace(',', '.')
+  }
+
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return undefined
+  const amount = Number(normalized)
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) return undefined
+  return Math.round(amount * 100)
+}
+
+export function validatePriceObservationDraft(
+  draft: PriceObservationDraft,
+): PriceObservationDraft {
+  const fieldErrors: FieldErrors = {}
+  const observedAt = draft.observedAt.trim()
+  const notes = optionalText(draft.notes)
+
+  if (!draft.productId) fieldErrors.productId = 'Selecione um produto.'
+  if (!draft.presentationId) fieldErrors.presentationId = 'Selecione uma apresentação.'
+  if (!draft.storeId) fieldErrors.storeId = 'Selecione um supermercado.'
+  if (!Number.isSafeInteger(draft.priceCents) || draft.priceCents <= 0) {
+    fieldErrors.priceCents = 'Informe um preço maior que zero, com até duas casas decimais.'
+  }
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(observedAt) ||
+    Number.isNaN(Date.parse(`${observedAt}T00:00:00.000Z`)) ||
+    new Date(`${observedAt}T00:00:00.000Z`).toISOString().slice(0, 10) !== observedAt
+  ) {
+    fieldErrors.observedAt = 'Informe uma data válida.'
+  } else if (observedAt > new Date().toISOString().slice(0, 10)) {
+    fieldErrors.observedAt = 'A data do preço não pode estar no futuro.'
+  }
+  if (notes && notes.length > 500) fieldErrors.notes = 'Use no máximo 500 caracteres.'
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new CatalogValidationError(fieldErrors)
+  }
+
+  return {
+    ...draft,
+    observedAt,
+    ...(notes ? { notes } : {}),
   }
 }

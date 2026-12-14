@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   CatalogValidationError,
   normalizeSearchText,
+  parsePriceInputToCents,
   validateCategoryDraft,
+  validatePriceObservationDraft,
   validateProductDraft,
   validateStoreDraft,
 } from './catalog'
@@ -52,5 +54,33 @@ describe('catalog validation', () => {
 
   it('search normalization ignores accents and case', () => {
     expect(normalizeSearchText('  AÇOUGUE  ')).toBe('acougue')
+  })
+
+  it('parses Brazilian price input into integer cents without accepting invalid values', () => {
+    expect(parsePriceInputToCents('12,50')).toBe(1250)
+    expect(parsePriceInputToCents('1.234,56')).toBe(123456)
+    expect(parsePriceInputToCents('R$ 8.90')).toBe(890)
+    expect(parsePriceInputToCents('0')).toBeUndefined()
+    expect(parsePriceInputToCents('10,999')).toBeUndefined()
+  })
+
+  it('validates a price observation without allowing invalid dates or amounts', () => {
+    const today = new Date().toISOString().slice(0, 10)
+    expect(validatePriceObservationDraft({
+      productId: 'product',
+      presentationId: 'presentation',
+      storeId: 'store',
+      priceCents: 1299,
+      observedAt: today,
+      notes: '  oferta  ',
+    })).toMatchObject({ priceCents: 1299, notes: 'oferta' })
+
+    expect(() => validatePriceObservationDraft({
+      productId: 'product',
+      presentationId: 'presentation',
+      storeId: 'store',
+      priceCents: 0,
+      observedAt: '2026-02-31',
+    })).toThrow(CatalogValidationError)
   })
 })

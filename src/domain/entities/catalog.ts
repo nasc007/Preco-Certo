@@ -117,3 +117,92 @@ export interface ShoppingListFilters {
   search?: string
   status?: RecordStatus
 }
+
+export interface PriceObservation {
+  id: string
+  productId: string
+  presentationId: string
+  storeId: string
+  productNameSnapshot: string
+  brandSnapshot?: string
+  presentationLabelSnapshot: string
+  packageQuantitySnapshot: number
+  packageUnitSnapshot: PackageUnit
+  storeNameSnapshot: string
+  priceCents: number
+  observedAt: string
+  notes?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PriceObservationDraft {
+  productId: string
+  presentationId: string
+  storeId: string
+  priceCents: number
+  observedAt: string
+  notes?: string
+}
+
+export interface PriceComparisonFilters {
+  productId: string
+}
+
+export interface PriceComparison {
+  unitLabel: string
+  minimum: PriceObservation
+  minimumCentsPerBaseUnit: number
+  maximum: PriceObservation
+  maximumCentsPerBaseUnit: number
+  averageCentsPerBaseUnit: number
+  latest: PriceObservation
+  latestCentsPerBaseUnit: number
+  cheapestStoreId: string
+  history: PriceObservation[]
+  stores: Array<{
+    storeId: string
+    storeName: string
+    latest: PriceObservation
+    centsPerBaseUnit: number
+  }>
+}
+
+export type PriceFreshness = 'recent' | 'attention' | 'old'
+
+export interface ListStoreEstimate {
+  storeId: string
+  storeName: string
+  estimatedTotalCents: number
+  knownItemCount: number
+  unknownItemCount: number
+  prices: Array<{
+    listItemId: string
+    itemDescription: string
+    estimatedLineCents: number
+    observation: PriceObservation
+  }>
+}
+
+export interface ListComparison {
+  estimates: ListStoreEstimate[]
+  comparableItemCount: number
+  unknownItemCount: number
+  potentialSavingsCents: number
+  lowestCompleteStoreId?: string
+  lowestCompleteStoreName?: string
+  split?: {
+    storeIds: [string, string]
+    estimatedTotalCents: number
+    knownItemCount: number
+    unknownItemCount: number
+    assignments: Array<{
+      listItemId: string
+      itemDescription: string
+      storeId: string
+      storeName: string
+      estimatedLineCents: number
+      observation: PriceObservation
+    }>
+  }
+}
