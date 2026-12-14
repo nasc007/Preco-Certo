@@ -10,10 +10,11 @@ import {
   normalizeSearchText,
   ShoppingListNotFoundError,
 } from '../../domain/validation/catalog'
+import { createUuidV4 } from '../../shared/utils/uuid'
 import { database, type PriceCertoDatabase } from '../db/database'
 
 function makeId(): string {
-  return crypto.randomUUID()
+  return createUuidV4()
 }
 
 export class DexieShoppingListRepository implements ShoppingListRepository {

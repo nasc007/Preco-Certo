@@ -5,6 +5,7 @@ import { CatalogService } from '../../application/services/catalog-service'
 import { DexieCategoryRepository } from '../repositories/dexie-category-repository'
 import { DexieProductRepository } from '../repositories/dexie-product-repository'
 import { DexieStoreRepository } from '../repositories/dexie-store-repository'
+import { createUuidV4 } from '../../shared/utils/uuid'
 import { DexieShoppingListRepository } from '../repositories/dexie-shopping-list-repository'
 import { PriceCertoDatabase } from './database'
 
@@ -14,7 +15,7 @@ describe('shopping list persistence', () => {
   let lists: ShoppingListService
 
   beforeEach(() => {
-    database = new PriceCertoDatabase(`preco-certo-lists-test-${crypto.randomUUID()}`)
+    database = new PriceCertoDatabase(`preco-certo-lists-test-${createUuidV4()}`)
     catalog = new CatalogService(
       new DexieProductRepository(database),
       new DexieCategoryRepository(database),
@@ -137,7 +138,7 @@ describe('shopping list persistence', () => {
   })
 
   it('preserves existing lists through migration to version 3', async () => {
-    const databaseName = `preco-certo-list-migration-${crypto.randomUUID()}`
+    const databaseName = `preco-certo-list-migration-${createUuidV4()}`
     const legacy = new Dexie(databaseName)
     legacy.version(1).stores({
       products: 'id,name',

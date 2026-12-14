@@ -9,10 +9,11 @@ import type {
 } from '../../domain/entities/catalog'
 import { getPresentationLabel, normalizeSearchText } from '../../domain/validation/catalog'
 import { CatalogNotFoundError } from '../../domain/validation/catalog'
+import { createUuidV4 } from '../../shared/utils/uuid'
 import { database, type PriceCertoDatabase } from '../db/database'
 
 function makeId(): string {
-  return crypto.randomUUID()
+  return createUuidV4()
 }
 
 function sortByName<T extends { name: string }>(items: T[]): T[] {

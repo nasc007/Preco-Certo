@@ -2,10 +2,11 @@ import type { StoreRepository } from '../../application/ports/catalog-repositori
 import type { Store, StoreDraft, StoreFilters } from '../../domain/entities/catalog'
 import { normalizeSearchText } from '../../domain/validation/catalog'
 import { CatalogNotFoundError } from '../../domain/validation/catalog'
+import { createUuidV4 } from '../../shared/utils/uuid'
 import { database, type PriceCertoDatabase } from '../db/database'
 
 function makeId(): string {
-  return crypto.randomUUID()
+  return createUuidV4()
 }
 
 export class DexieStoreRepository implements StoreRepository {

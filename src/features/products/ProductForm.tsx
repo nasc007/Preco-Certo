@@ -11,6 +11,7 @@ import type {
   ProductPresentationDraft,
 } from '../../domain/entities/catalog'
 import { CatalogValidationError, isPackageUnit } from '../../domain/validation/catalog'
+import { createUuidV4 } from '../../shared/utils/uuid'
 
 interface PresentationRow {
   key: string
@@ -29,7 +30,7 @@ interface ProductFormProps {
 
 function createEmptyPresentation(): PresentationRow {
   return {
-    key: crypto.randomUUID(),
+    key: createUuidV4(),
     packageQuantity: '',
     packageUnit: '',
     barcode: '',

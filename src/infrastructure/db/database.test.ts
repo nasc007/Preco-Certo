@@ -5,6 +5,7 @@ import { DuplicateCategoryError } from '../../domain/validation/catalog'
 import { DexieCategoryRepository } from '../repositories/dexie-category-repository'
 import { DexieProductRepository } from '../repositories/dexie-product-repository'
 import { DexieStoreRepository } from '../repositories/dexie-store-repository'
+import { createUuidV4 } from '../../shared/utils/uuid'
 import { PriceCertoDatabase } from './database'
 
 describe('local catalog database', () => {
@@ -12,7 +13,7 @@ describe('local catalog database', () => {
   let service: CatalogService
 
   beforeEach(() => {
-    database = new PriceCertoDatabase(`preco-certo-test-${crypto.randomUUID()}`)
+    database = new PriceCertoDatabase(`preco-certo-test-${createUuidV4()}`)
     service = new CatalogService(
       new DexieProductRepository(database),
       new DexieCategoryRepository(database),
@@ -149,7 +150,7 @@ describe('local catalog database', () => {
   })
 
   it('migrates version 1 records with an active archival state', async () => {
-    const databaseName = `preco-certo-migration-${crypto.randomUUID()}`
+    const databaseName = `preco-certo-migration-${createUuidV4()}`
     const legacy = new Dexie(databaseName)
     legacy.version(1).stores({
       products: 'id,name,brand,categoryId,createdAt,updatedAt',
