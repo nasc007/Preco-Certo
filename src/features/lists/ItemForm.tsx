@@ -38,6 +38,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
   const [standaloneUnit, setStandaloneUnit] = useState<PackageUnit>(
     item?.plannedUnit && item.plannedUnit !== 'pacote' ? item.plannedUnit : 'unidade',
   )
+  const [notes, setNotes] = useState(item?.notes ?? '')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -97,6 +98,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
           presentation?.packageUnit ?? preservedPresentation!.presentationUnitSnapshot,
         plannedQuantity: numericQuantity,
         plannedUnit: 'pacote',
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
       }
     } else {
       const standaloneDescription = description.trim()
@@ -113,6 +115,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
         description: standaloneDescription,
         plannedQuantity: numericQuantity,
         plannedUnit: standaloneUnit,
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
       }
     }
 
@@ -305,6 +308,17 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
             </FormField>
           </div>
         )}
+
+        <FormField label="Observação (opcional)" htmlFor="shopping-list-item-notes" error={fieldErrors.notes}>
+          <input
+            id="shopping-list-item-notes"
+            className="field-control"
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            maxLength={500}
+            placeholder="Ex.: o da garrafa azul, se tiver"
+          />
+        </FormField>
 
         <div className="modal-actions">
           <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>

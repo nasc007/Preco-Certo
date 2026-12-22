@@ -1982,3 +1982,174 @@ a:focus-visible {
     text-align: left;
   }
 }
+
+/* Etapa 5 — compartilhar/exportar e importar listas.
+   Rodapé fixo igual ao do fluxo de compra: ações sempre visíveis e
+   clicáveis no celular, sem botão importante fora da tela. */
+.shopping-item-notes {
+  margin-top: 0.15rem;
+  color: #77827a;
+  font-size: 0.68rem;
+  font-style: italic;
+}
+
+.feature-heading-action {
+  flex-wrap: wrap;
+}
+
+.transfer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.transfer-summary {
+  border: 1px solid #e3ead9;
+  border-radius: 14px;
+  background: #f1f5e9;
+  padding: 0.75rem;
+  color: #365044;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.transfer-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.transfer-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid #e8ebe4;
+  border-radius: 16px;
+  background: #fbfcfa;
+  padding: 0.8rem;
+}
+
+.transfer-option-icon {
+  display: inline-flex;
+  height: 40px;
+  width: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #eef3e6;
+  color: #174438;
+}
+
+.transfer-option strong {
+  display: block;
+  color: #1c2a23;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.transfer-option small {
+  display: block;
+  margin-top: 0.15rem;
+  color: #77827a;
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+
+.transfer-option-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.transfer-option-actions .primary-button,
+.transfer-option-actions .secondary-button {
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+.transfer-file-button {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.transfer-preview-items {
+  display: flex;
+  max-height: 38dvh;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transfer-preview-items li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid #e8ebe4;
+  border-radius: 12px;
+  background: #fbfcfa;
+  padding: 0.55rem 0.7rem;
+  color: #1c2a23;
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.transfer-preview-items small {
+  display: block;
+  color: #77827a;
+  font-size: 0.66rem;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.transfer-footer {
+  position: sticky;
+  z-index: 2;
+  bottom: -1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  border-top: 1px solid #e3ead9;
+  background: #f1f5e9;
+  margin: 1rem -1.15rem -1.15rem;
+  padding: 0.85rem 1.15rem 1.15rem;
+}
+
+.transfer-footer .modal-actions {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.transfer-footer .modal-actions .primary-button {
+  flex: 1;
+}
+
+@media (max-width: 639px) {
+  .transfer-option {
+    flex-wrap: wrap;
+  }
+
+  .transfer-option-actions {
+    flex-direction: row;
+    width: 100%;
+  }
+
+  .transfer-option-actions .primary-button {
+    flex: 1;
+  }
+}

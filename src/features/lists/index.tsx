@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Archive,
   ArchiveRestore,
@@ -10,8 +10,10 @@ import {
   Pencil,
   Plus,
   Search,
+  Share2,
   ShoppingBasket,
   Trash2,
+  Upload,
 } from 'lucide-react'
 import { catalogService, priceService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
@@ -25,6 +27,7 @@ import type {
   ShoppingList,
   ShoppingListItem,
   ShoppingListItemDraft,
+  ListImportResult,
   PurchaseResult,
   Store,
   ProductDraft,
@@ -34,6 +37,14 @@ import ItemForm from './ItemForm'
 import ListForm from './ListForm'
 import PriceForm from '../prices/PriceForm'
 import PurchaseFlow from '../purchases/PurchaseFlow'
+// Etapa 5: modais de compartilhar/importar (e os geradores de PDF/XLSX)
+// carregam sob demanda, fora do bundle inicial.
+const ShareListModal = lazy(() =>
+  import('./ListTransfer').then((module) => ({ default: module.ShareListModal })),
+)
+const ImportListModal = lazy(() =>
+  import('./ListTransfer').then((module) => ({ default: module.ImportListModal })),
+)
 import { formatMoney } from '../../shared/utils/format'
 
 type Notice = { kind: 'success' | 'error'; text: string }
@@ -74,6 +85,8 @@ function ListsPage() {
   const [itemToEdit, setItemToEdit] = useState<ShoppingListItem | undefined>(undefined)
   const [itemToRecordPrice, setItemToRecordPrice] = useState<ShoppingListItem | undefined>(undefined)
   const [showPurchaseFlow, setShowPurchaseFlow] = useState(false)
+  const [showShareList, setShowShareList] = useState(false)
+  const [showImportList, setShowImportList] = useState(false)
 
   const reloadLists = useCallback(async () => {
     setLoading(true)
@@ -206,6 +219,21 @@ function ListsPage() {
     await reloadSelectedItems()
   }
 
+  const handleListImported = async (result: ListImportResult) => {
+    setShowImportList(false)
+    const catalogNote =
+      result.createdProductCount > 0 || result.reusedProductCount > 0
+        ? ` Catálogo: ${result.createdProductCount} produto(s) novo(s), ${result.reusedProductCount} reutilizado(s).`
+        : ''
+    await reloadLists()
+    await openList(result.list.id)
+    // Depois de abrir: openList limpa o aviso anterior.
+    setNotice({
+      kind: 'success',
+      text: `Lista “${result.list.name}” importada com ${result.itemCount} ${result.itemCount === 1 ? 'item' : 'itens'}.${catalogNote}`,
+    })
+  }
+
   const createProductForPrice = async (draft: ProductDraft) => {
     const product = await catalogService.createProduct(draft)
     await reloadLists()
@@ -292,6 +320,14 @@ function ListsPage() {
             </button>
             <button
               type="button"
+              className="secondary-button"
+              onClick={() => setShowShareList(true)}
+            >
+              <Share2 size={17} aria-hidden="true" />
+              Compartilhar
+            </button>
+            <button
+              type="button"
               className="primary-button"
               onClick={() => setShowPurchaseFlow(true)}
               disabled={selectedList.isArchived}
@@ -369,6 +405,7 @@ function ListsPage() {
                     {quantityLabel(item)}
                   </p>
                   {item.brandSnapshot && <span className="shopping-item-brand">{item.brandSnapshot}</span>}
+                  {item.notes && <p className="shopping-item-notes">{item.notes}</p>}
                 </div>
                 <div className="shopping-item-actions">
                   <button
@@ -464,6 +501,19 @@ function ListsPage() {
             onSave={recordPaidPrice}
           />
         )}
+        {showShareList && (
+          <Suspense fallback={null}>
+            <ShareListModal list={selectedList} onClose={() => setShowShareList(false)} />
+          </Suspense>
+        )}
+        {showImportList && (
+          <Suspense fallback={null}>
+            <ImportListModal
+              onClose={() => setShowImportList(false)}
+              onImported={(result) => void handleListImported(result)}
+            />
+          </Suspense>
+        )}
         {showPurchaseFlow && (
           <PurchaseFlow
             lists={lists}
@@ -487,10 +537,20 @@ function ListsPage() {
           title="Minhas listas"
           description="Planeje suas próximas compras e mantenha tudo o que precisa em um só lugar."
         />
-        <button type="button" className="primary-button feature-heading-action" onClick={openNewList}>
-          <Plus size={17} aria-hidden="true" />
-          Nova lista
-        </button>
+        <div className="feature-heading-action flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setShowImportList(true)}
+          >
+            <Upload size={17} aria-hidden="true" />
+            Importar lista
+          </button>
+          <button type="button" className="primary-button" onClick={openNewList}>
+            <Plus size={17} aria-hidden="true" />
+            Nova lista
+          </button>
+        </div>
       </div>
 
       {notice && <div className="mb-4"><InlineNotice kind={notice.kind}>{notice.text}</InlineNotice></div>}
@@ -594,6 +654,14 @@ function ListsPage() {
           }}
           onSave={saveList}
         />
+      )}
+      {showImportList && (
+        <Suspense fallback={null}>
+          <ImportListModal
+            onClose={() => setShowImportList(false)}
+            onImported={(result) => void handleListImported(result)}
+          />
+        </Suspense>
       )}
     </>
   )

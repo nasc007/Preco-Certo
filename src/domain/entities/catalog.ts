@@ -93,6 +93,7 @@ export interface ShoppingListItem extends ArchivableEntity {
   presentationUnitSnapshot?: PackageUnit
   plannedQuantity: number
   plannedUnit: PlannedUnit
+  notes?: string
   checked: boolean
   sortOrder: number
 }
@@ -111,6 +112,7 @@ export interface ShoppingListItemDraft {
   presentationQuantitySnapshot?: number
   presentationUnitSnapshot?: PackageUnit
   brandSnapshot?: string
+  notes?: string
 }
 
 export interface ShoppingListFilters {
@@ -274,4 +276,12 @@ export interface PurchaseWithItems {
 export interface PurchaseResult extends PurchaseWithItems {
   transferredList?: ShoppingList
   recordedPriceObservationCount: number
+}
+
+export interface ListImportResult {
+  list: ShoppingList
+  itemCount: number
+  createdProductCount: number
+  reusedProductCount: number
+  createdPresentationCount: number
 }

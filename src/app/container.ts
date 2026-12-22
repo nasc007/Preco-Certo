@@ -8,6 +8,7 @@ import { DexiePriceRepository } from '../infrastructure/repositories/dexie-price
 import { PriceService } from '../application/services/price-service'
 import { DexiePurchaseRepository } from '../infrastructure/repositories/dexie-purchase-repository'
 import { PurchaseService } from '../application/services/purchase-service'
+import { ListTransferService } from '../application/services/list-transfer-service'
 
 export const catalogService = new CatalogService(
   new DexieProductRepository(),
@@ -22,3 +23,8 @@ export const shoppingListService = new ShoppingListService(
 export const priceService = new PriceService(new DexiePriceRepository())
 
 export const purchaseService = new PurchaseService(new DexiePurchaseRepository())
+
+export const listTransferService = new ListTransferService(
+  new DexieShoppingListRepository(),
+  new DexiePriceRepository(),
+)

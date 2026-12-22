@@ -1,10 +1,12 @@
 import type {
+  ListImportResult,
   ShoppingList,
   ShoppingListDraft,
   ShoppingListFilters,
   ShoppingListItem,
   ShoppingListItemDraft,
 } from '../../domain/entities/catalog'
+import type { ParsedMercadoFile } from '../../domain/services/list-export'
 
 export interface ShoppingListRepository {
   list(filters?: ShoppingListFilters): Promise<ShoppingList[]>
@@ -18,4 +20,10 @@ export interface ShoppingListRepository {
   setItemChecked(listId: string, itemId: string, checked: boolean): Promise<ShoppingListItem>
   removeItem(listId: string, itemId: string): Promise<void>
   moveItem(listId: string, itemId: string, direction: 'up' | 'down'): Promise<void>
+  /**
+   * Importa uma lista .mercado já validada: cria sempre uma lista nova
+   * (nunca sobrescreve), reutiliza produto/apresentação equivalentes do
+   * catálogo e cria os que faltarem, tudo em uma transação.
+   */
+  importMercadoList(parsed: ParsedMercadoFile): Promise<ListImportResult>
 }

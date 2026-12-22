@@ -199,6 +199,9 @@ export function validateShoppingListItemDraft(draft: ShoppingListItemDraft): Sho
     fieldErrors.presentation = 'Selecione uma apresentação.'
   }
 
+  const notes = optionalText(draft.notes)
+  if (notes && notes.length > 500) fieldErrors.notes = 'Use no máximo 500 caracteres.'
+
   if (Object.keys(fieldErrors).length > 0) {
     throw new ShoppingListValidationError(fieldErrors)
   }
@@ -206,6 +209,7 @@ export function validateShoppingListItemDraft(draft: ShoppingListItemDraft): Sho
   return {
     ...draft,
     description,
+    ...(notes ? { notes } : { notes: undefined }),
   }
 }
 

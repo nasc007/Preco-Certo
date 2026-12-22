@@ -1,5 +1,8 @@
 import type { ShoppingListRepository } from '../../application/ports/list-repositories'
 import type {
+  ListImportResult,
+  Product,
+  ProductPresentation,
   ShoppingList,
   ShoppingListDraft,
   ShoppingListFilters,
@@ -7,6 +10,12 @@ import type {
   ShoppingListItemDraft,
 } from '../../domain/entities/catalog'
 import {
+  mercadoProductName,
+  uniqueImportedListName,
+  type ParsedMercadoFile,
+} from '../../domain/services/list-export'
+import {
+  getPresentationLabel,
   normalizeSearchText,
   ShoppingListNotFoundError,
 } from '../../domain/validation/catalog'
@@ -149,6 +158,7 @@ export class DexieShoppingListRepository implements ShoppingListRepository {
           ...(draft.presentationUnitSnapshot ? { presentationUnitSnapshot: draft.presentationUnitSnapshot } : {}),
           plannedQuantity: draft.plannedQuantity,
           plannedUnit: draft.plannedUnit,
+          ...(draft.notes ? { notes: draft.notes } : {}),
           checked: false,
           sortOrder: maxOrder + 1,
           createdAt: now,
@@ -197,6 +207,7 @@ export class DexieShoppingListRepository implements ShoppingListRepository {
           presentationUnitSnapshot: draft.presentationUnitSnapshot,
           plannedQuantity: draft.plannedQuantity,
           plannedUnit: draft.plannedUnit,
+          notes: draft.notes,
           updatedAt: now,
         })
         await this.db.shoppingLists.update(listId, { updatedAt: now })
@@ -253,5 +264,159 @@ export class DexieShoppingListRepository implements ShoppingListRepository {
       await this.db.shoppingListItems.update(target.id, { sortOrder: current.sortOrder })
       await this.db.shoppingLists.update(listId, { updatedAt: new Date().toISOString() })
     })
+  }
+
+  async importMercadoList(parsed: ParsedMercadoFile): Promise<ListImportResult> {
+    return this.db.transaction(
+      'rw',
+      this.db.shoppingLists,
+      this.db.shoppingListItems,
+      this.db.products,
+      this.db.productPresentations,
+      async () => {
+        const now = new Date().toISOString()
+        const [existingLists, existingProducts, existingPresentations] = await Promise.all([
+          this.db.shoppingLists.toArray(),
+          this.db.products.toArray(),
+          this.db.productPresentations.toArray(),
+        ])
+
+        const list: ShoppingList = {
+          id: makeId(),
+          name: uniqueImportedListName(
+            parsed.listName,
+            existingLists.map((entry) => entry.name),
+          ),
+          createdAt: now,
+          updatedAt: now,
+          lastUsedAt: now,
+          isArchived: false,
+        }
+        await this.db.shoppingLists.add(list)
+
+        const productsByKey = new Map<string, Product>()
+        for (const product of existingProducts) {
+          const key = `${normalizeSearchText(product.name)}|${normalizeSearchText(product.brand ?? '')}`
+          if (!productsByKey.has(key)) productsByKey.set(key, product)
+        }
+        const presentationsByKey = new Map<string, ProductPresentation>()
+        for (const presentation of existingPresentations) {
+          const key = `${presentation.productId}|${presentation.packageQuantity}|${presentation.packageUnit}`
+          if (!presentationsByKey.has(key)) presentationsByKey.set(key, presentation)
+        }
+
+        let createdProductCount = 0
+        let reusedProductCount = 0
+        let createdPresentationCount = 0
+        const countedReusedProducts = new Set<string>()
+        const items: ShoppingListItem[] = []
+
+        for (const [index, mercadoItem] of parsed.items.entries()) {
+          let productId: string | undefined
+          let presentationId: string | undefined
+
+          // Só vira item de catálogo quando o arquivo traz a apresentação;
+          // sem ela, é item avulso (não polui o catálogo).
+          if (mercadoItem.presentationQuantity !== undefined && mercadoItem.presentationUnit) {
+            const productName = mercadoProductName(mercadoItem)
+            const productKey = `${normalizeSearchText(productName)}|${normalizeSearchText(mercadoItem.brand ?? '')}`
+            let product = productsByKey.get(productKey)
+            if (!product) {
+              product = {
+                id: makeId(),
+                name: productName,
+                ...(mercadoItem.brand ? { brand: mercadoItem.brand } : {}),
+                createdAt: now,
+                updatedAt: now,
+                isArchived: false,
+              }
+              await this.db.products.add(product)
+              productsByKey.set(productKey, product)
+              createdProductCount += 1
+            } else {
+              if (product.isArchived) {
+                await this.db.products.update(product.id, {
+                  isArchived: false,
+                  archivedAt: undefined,
+                  updatedAt: now,
+                })
+                product = { ...product, isArchived: false }
+                productsByKey.set(productKey, product)
+              }
+              if (!countedReusedProducts.has(product.id)) {
+                countedReusedProducts.add(product.id)
+                reusedProductCount += 1
+              }
+            }
+            productId = product.id
+
+            const presentationKey = `${product.id}|${mercadoItem.presentationQuantity}|${mercadoItem.presentationUnit}`
+            let presentation = presentationsByKey.get(presentationKey)
+            if (!presentation) {
+              presentation = {
+                id: makeId(),
+                productId: product.id,
+                label: getPresentationLabel(
+                  mercadoItem.presentationQuantity,
+                  mercadoItem.presentationUnit,
+                ),
+                packageQuantity: mercadoItem.presentationQuantity,
+                packageUnit: mercadoItem.presentationUnit,
+                createdAt: now,
+                updatedAt: now,
+                isArchived: false,
+              }
+              await this.db.productPresentations.add(presentation)
+              presentationsByKey.set(presentationKey, presentation)
+              createdPresentationCount += 1
+            } else if (presentation.isArchived) {
+              await this.db.productPresentations.update(presentation.id, {
+                isArchived: false,
+                archivedAt: undefined,
+                updatedAt: now,
+              })
+              presentation = { ...presentation, isArchived: false }
+              presentationsByKey.set(presentationKey, presentation)
+            }
+            presentationId = presentation.id
+          }
+
+          items.push({
+            id: makeId(),
+            listId: list.id,
+            ...(productId ? { productId } : {}),
+            ...(presentationId ? { presentationId } : {}),
+            description: mercadoItem.description,
+            ...(mercadoItem.brand ? { brandSnapshot: mercadoItem.brand } : {}),
+            ...(mercadoItem.presentationLabel
+              ? { presentationLabelSnapshot: mercadoItem.presentationLabel }
+              : {}),
+            ...(mercadoItem.presentationQuantity !== undefined
+              ? { presentationQuantitySnapshot: mercadoItem.presentationQuantity }
+              : {}),
+            ...(mercadoItem.presentationUnit
+              ? { presentationUnitSnapshot: mercadoItem.presentationUnit }
+              : {}),
+            plannedQuantity: mercadoItem.quantity,
+            plannedUnit: mercadoItem.unit,
+            ...(mercadoItem.notes ? { notes: mercadoItem.notes } : {}),
+            checked: mercadoItem.checked === true,
+            sortOrder: index,
+            createdAt: now,
+            updatedAt: now,
+            isArchived: false,
+          })
+        }
+
+        await this.db.shoppingListItems.bulkAdd(items)
+        return {
+          list,
+          itemCount: items.length,
+          createdProductCount,
+          reusedProductCount,
+          createdPresentationCount,
+        }
+      },
+    )
   }
 }
