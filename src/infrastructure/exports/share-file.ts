@@ -5,6 +5,13 @@ import { normalizeSearchText } from '../../domain/validation/catalog'
  * Usa a Web Share API quando o aparelho suporta compartilhar arquivos
  * (Android/Chrome: WhatsApp, e-mail etc. aparecem no seletor nativo) e cai
  * para download quando não suporta. Nada é enviado sem ação do usuário.
+ *
+ * navigator.share e navigator.clipboard só existem em contexto seguro
+ * (HTTPS ou localhost). Acessando o app por http://IP-da-rede (ex.: dev
+ * server no celular) eles somem, então texto tem fallbacks reais: cópia
+ * legada via textarea + execCommand e link direto do WhatsApp (wa.me).
+ * Com o app publicado em HTTPS (Etapa 6), o seletor nativo volta a ser
+ * o caminho preferido automaticamente.
  */
 
 export type ShareOutcome = 'shared' | 'downloaded' | 'copied' | 'cancelled'
@@ -58,8 +65,68 @@ export async function shareOrDownloadFile(
   return 'downloaded'
 }
 
+/** True quando o seletor nativo de compartilhamento está disponível. */
+export function canShareText(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+}
+
+/**
+ * Link direto do WhatsApp com o texto já preenchido: abre o app (ou o
+ * WhatsApp Web) para a pessoa escolher o contato. Funciona sem Web Share,
+ * inclusive em contexto inseguro.
+ */
+export function whatsAppShareUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`
+}
+
+/**
+ * Cópia legada com textarea temporário + execCommand('copy'). É o caminho
+ * que funciona em contexto inseguro (http://IP-da-rede) no Android/Chrome,
+ * onde navigator.clipboard não existe.
+ */
+function copyTextLegacy(text: string): boolean {
+  if (typeof document === 'undefined' || typeof document.execCommand !== 'function') {
+    return false
+  }
+  const previouslyFocused = document.activeElement as HTMLElement | null
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.readOnly = true
+  textarea.setAttribute('aria-hidden', 'true')
+  // Fora da tela, mas ainda selecionável (display:none quebraria a seleção).
+  textarea.style.position = 'fixed'
+  textarea.style.top = '0'
+  textarea.style.left = '0'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  try {
+    textarea.focus()
+    textarea.select()
+    textarea.setSelectionRange(0, text.length)
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    textarea.remove()
+    previouslyFocused?.focus?.()
+  }
+}
+
+export async function copyText(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return
+    } catch {
+      // Sem permissão/contexto seguro: tenta o caminho legado abaixo.
+    }
+  }
+  if (copyTextLegacy(text)) return
+  throw new Error('Não foi possível copiar automaticamente neste navegador.')
+}
+
 export async function shareOrCopyText(text: string, title: string): Promise<ShareOutcome> {
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+  if (canShareText()) {
     try {
       await navigator.share({ title, text })
       return 'shared'
@@ -67,16 +134,6 @@ export async function shareOrCopyText(text: string, title: string): Promise<Shar
       if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled'
     }
   }
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text)
-    return 'copied'
-  }
-  throw new Error('Compartilhamento não disponível neste navegador.')
-}
-
-export async function copyText(text: string): Promise<void> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
-    throw new Error('Não foi possível copiar neste navegador.')
-  }
-  await navigator.clipboard.writeText(text)
+  await copyText(text)
+  return 'copied'
 }

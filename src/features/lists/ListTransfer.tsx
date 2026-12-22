@@ -23,19 +23,34 @@ import {
 import { generateListPdf } from '../../infrastructure/exports/list-pdf'
 import { generateListXlsx } from '../../infrastructure/exports/list-xlsx'
 import {
+  canShareText,
   copyText,
   downloadBlob,
   listFileName,
   shareOrCopyText,
   shareOrDownloadFile,
+  whatsAppShareUrl,
   type ShareOutcome,
 } from '../../infrastructure/exports/share-file'
 import { formatMoney, formatQuantity } from '../../shared/utils/format'
 
 type Notice = { kind: 'success' | 'error'; text: string }
 
-function outcomeText(outcome: ShareOutcome, fileLabel: string): string | undefined {
+function outcomeText(
+  outcome: ShareOutcome,
+  fileLabel: string,
+  viaShareButton = false,
+): string | undefined {
   if (outcome === 'shared') return `${fileLabel} compartilhado.`
+  if (outcome === 'downloaded' && viaShareButton) {
+    // Sem Web Share (ex.: acesso por http://IP-da-rede): o arquivo foi
+    // baixado; não é erro. Com o app em HTTPS o seletor nativo aparece.
+    return (
+      `Compartilhamento direto indisponível neste navegador, então o ${fileLabel} foi ` +
+      'baixado para o aparelho — anexe o arquivo no WhatsApp para enviar. ' +
+      'Com o app publicado em HTTPS, o seletor nativo de compartilhamento aparece aqui.'
+    )
+  }
   if (outcome === 'downloaded') return `${fileLabel} baixado para o aparelho.`
   if (outcome === 'copied') return 'Texto da lista copiado. É só colar onde quiser.'
   return undefined // cancelado pelo usuário: sem aviso
@@ -55,6 +70,8 @@ export function ShareListModal({ list, onClose }: ShareListModalProps) {
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [showManualText, setShowManualText] = useState(false)
+  const nativeShare = canShareText()
 
   useEffect(() => {
     let cancelled = false
@@ -129,7 +146,11 @@ export function ShareListModal({ list, onClose }: ShareListModalProps) {
   return (
     <Modal
       title={`Compartilhar “${list.name}”`}
-      description="Escolha o formato. No celular, compartilhar abre o seletor do aparelho (WhatsApp, e-mail etc.)."
+      description={
+        nativeShare
+          ? 'Escolha o formato. No celular, compartilhar abre o seletor do aparelho (WhatsApp, e-mail etc.).'
+          : 'Escolha o formato. Neste navegador os arquivos são baixados para você anexar onde quiser, e o texto pode ir direto para o WhatsApp.'
+      }
       onClose={onClose}
       width="large"
     >
@@ -173,6 +194,7 @@ export function ShareListModal({ list, onClose }: ShareListModalProps) {
                               `Lista ${list.name}`,
                             ),
                             format.label,
+                            true,
                           ),
                         )
                       }
@@ -208,22 +230,34 @@ export function ShareListModal({ list, onClose }: ShareListModalProps) {
                   <small>Lista em texto simples, pronta para colar no WhatsApp.</small>
                 </span>
                 <span className="transfer-option-actions">
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={busy !== ''}
-                    onClick={() =>
-                      void run('text-share', async () =>
-                        outcomeText(
-                          await shareOrCopyText(buildListText(data), `Lista ${list.name}`),
-                          'Texto',
-                        ),
-                      )
-                    }
-                  >
-                    <Share2 size={15} aria-hidden="true" />
-                    Compartilhar
-                  </button>
+                  {nativeShare ? (
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={busy !== ''}
+                      onClick={() =>
+                        void run('text-share', async () =>
+                          outcomeText(
+                            await shareOrCopyText(buildListText(data), `Lista ${list.name}`),
+                            'Texto',
+                          ),
+                        )
+                      }
+                    >
+                      <Share2 size={15} aria-hidden="true" />
+                      Compartilhar
+                    </button>
+                  ) : (
+                    <a
+                      className="primary-button transfer-whatsapp-link"
+                      href={whatsAppShareUrl(buildListText(data))}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <MessageCircle size={15} aria-hidden="true" />
+                      Enviar no WhatsApp
+                    </a>
+                  )}
                   <button
                     type="button"
                     className="secondary-button"
@@ -231,7 +265,15 @@ export function ShareListModal({ list, onClose }: ShareListModalProps) {
                     aria-label="Copiar texto da lista"
                     onClick={() =>
                       void run('text-copy', async () => {
-                        await copyText(buildListText(data))
+                        try {
+                          await copyText(buildListText(data))
+                        } catch {
+                          setShowManualText(true)
+                          throw new Error(
+                            'Não foi possível copiar automaticamente. Selecione o texto abaixo e copie manualmente.',
+                          )
+                        }
+                        setShowManualText(false)
                         return 'Texto da lista copiado. É só colar onde quiser.'
                       })
                     }
@@ -242,6 +284,18 @@ export function ShareListModal({ list, onClose }: ShareListModalProps) {
                 </span>
               </div>
             </div>
+
+            {showManualText && (
+              <label className="transfer-manual-text">
+                <span>Texto da lista (toque para selecionar tudo)</span>
+                <textarea
+                  readOnly
+                  rows={8}
+                  value={buildListText(data)}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </label>
+            )}
 
             <p className="text-xs leading-5 text-muted">
               Os preços são estimativas a partir dos últimos preços que você observou, com a

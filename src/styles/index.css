@@ -2070,6 +2070,32 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.transfer-whatsapp-link {
+  text-decoration: none;
+}
+
+.transfer-manual-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  color: #365044;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.transfer-manual-text textarea {
+  width: 100%;
+  border: 1px solid #d8e2cc;
+  border-radius: 12px;
+  background: #fff;
+  padding: 0.65rem;
+  color: #1c2a23;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 .transfer-file-button {
   align-self: flex-start;
   max-width: 100%;
