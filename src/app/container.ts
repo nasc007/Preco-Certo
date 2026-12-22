@@ -9,6 +9,8 @@ import { PriceService } from '../application/services/price-service'
 import { DexiePurchaseRepository } from '../infrastructure/repositories/dexie-purchase-repository'
 import { PurchaseService } from '../application/services/purchase-service'
 import { ListTransferService } from '../application/services/list-transfer-service'
+import { BackupService } from '../application/services/backup-service'
+import { database } from '../infrastructure/db/database'
 
 export const catalogService = new CatalogService(
   new DexieProductRepository(),
@@ -28,3 +30,5 @@ export const listTransferService = new ListTransferService(
   new DexieShoppingListRepository(),
   new DexiePriceRepository(),
 )
+
+export const backupService = new BackupService(database)

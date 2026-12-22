@@ -73,14 +73,14 @@ src/
     db/                # banco Dexie e migrações
     repositories/      # persistência e consultas locais
     exports/           # geração local de PDF/XLSX e compartilhamento/download
-  pwa/                 # reservado para a etapa de PWA
+  pwa/                 # service worker, registro/atualização e convite de instalação
   styles/              # estilos globais e tokens visuais
 tests/                 # testes unitários, integração e navegador
 ```
 
 ## Persistência e privacidade
 
-Os registros de catálogo, listas, preços observados e compras ficam no IndexedDB do perfil atual do navegador. Eles não são enviados a um servidor e não acompanham o usuário automaticamente para outro dispositivo ou perfil. Limpar os dados do navegador pode removê-los; listas podem ser exportadas/compartilhadas (Etapa 5), mas o backup completo e a restauração serão implementados em etapa posterior.
+Os registros de catálogo, listas, preços observados e compras ficam no IndexedDB do perfil atual do navegador. Eles não são enviados a um servidor e não acompanham o usuário automaticamente para outro dispositivo ou perfil. Limpar os dados do navegador pode removê-los. Em **Configurações → Backup e restauração** é possível baixar/compartilhar um backup completo (arquivo JSON privado, com compras e gastos) e restaurá-lo depois — a restauração mostra um resumo e só substitui os dados atuais após confirmação. Não confunda com o arquivo `.mercado`, que leva só uma lista e pode ser compartilhado.
 
 ## Escopo atual
 
@@ -90,6 +90,20 @@ Etapa 3 (compras realizadas e dashboard financeiro): a partir de uma lista (bot�
 
 Etapa 5 (compartilhamento, PDF e Excel): na lista aberta, o botão “Compartilhar” exporta a lista em PDF (nome, data, itens, quantidades/unidades, preços estimados com mercado/data da última observação, total estimado com cobertura explícita e espaço para observações), planilha Excel .xlsx (Produto, Marca, Quantidade, Unidade, Preço, Subtotal e Status, com preços como números formatados), arquivo `.mercado` (JSON versionado só com o necessário para reconstruir a lista, sem compras/gastos/histórico) e texto simples para colar no WhatsApp. Compartilhar usa a Web Share API com arquivo quando o aparelho suporta (seletor nativo com WhatsApp, e-mail etc.) e cai para download quando não suporta; cada formato também tem botão “Baixar”. Preço estimado vem somente do último preço observado conhecido do produto/apresentação (normalizado pelo conteúdo quando a apresentação é outra); item sem preço conhecido fica sem valor e fora do total, com a cobertura sempre indicada. Em “Minhas listas”, o botão “Importar lista” lê um arquivo `.mercado`, valida formato/versão com mensagens claras em caso de arquivo inválido, mostra prévia (nome, itens e repetições juntadas) e só grava após confirmação: cria sempre uma lista nova (nome ajustado com “(importada)” se já existir uma igual, sem sobrescrever nada), reutiliza produto/apresentação equivalentes do catálogo e cadastra os que faltarem, em uma única transação. Itens da lista ganharam campo de observação opcional, que viaja no `.mercado`, no PDF e no texto. PDF e XLSX são gerados localmente por código próprio, sem biblioteca nova (ver `docs/arquitetura-tecnica.md`, seção 12).
 
-Ainda fora do escopo: backup completo/restauração, instalação/offline como PWA e preços compartilhados entre usuários. Esta versão não contém registros de exemplo.
+Etapa 6 (PWA, offline, backup e publicação): o app é instalável na tela inicial (manifest + ícones próprios, botão de instalação quando o navegador oferece e instruções para Android/iOS em Configurações), funciona offline depois da primeira visita (service worker próprio com precache do app shell e aviso de nova versão com botão Atualizar — a sessão aberta nunca é quebrada) e tem backup completo/restauração em Configurações (JSON versionado com todas as tabelas, validação completa, prévia com contagens e restauração transacional que preserva IDs; se falhar, os dados atuais ficam intactos). A publicação é pelo GitHub Pages a partir deste repositório (ver abaixo).
+
+Ainda fora do escopo: preços compartilhados entre usuários (Etapa 7, apenas desenhada) e qualquer login/backend. Esta versão não contém registros de exemplo.
+
+## Publicar e instalar (GitHub Pages)
+
+O workflow `.github/workflows/deploy-pages.yml` testa, gera o build com base `/Preco-Certo/` e publica no GitHub Pages a cada push na `main`.
+
+**Passo único do dono do repositório:** em **Settings → Pages → Build and deployment → Source**, selecionar **GitHub Actions**. Depois disso, a URL pública é:
+
+<https://nasc007.github.io/Preco-Certo/>
+
+No celular, abra essa URL no Chrome (Android) e toque em **Instalar aplicativo** (menu ⋮ ou o botão em Configurações do app). No iPhone/iPad, abra no Safari, toque em **Compartilhar → Adicionar à Tela de Início**. Instalado, o Preço Certo abre como aplicativo e funciona sem internet; os dados continuam salvos só naquele aparelho/navegador, então faça backup de vez em quando em Configurações.
+
+Para gerar os ícones do PWA novamente: `npm run icons` (script sem dependências, a partir do desenho do favicon).
 
 O planejamento técnico aprovado está em [`docs/arquitetura-tecnica.md`](docs/arquitetura-tecnica.md).

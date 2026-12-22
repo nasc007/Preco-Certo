@@ -2179,3 +2179,83 @@ a:focus-visible {
     flex: 1;
   }
 }
+
+/* Etapa 6: Configurações (backup/instalação) e aviso de atualização */
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.restore-preview {
+  margin-top: 1rem;
+  border: 1px solid #f0d7d0;
+  border-radius: 16px;
+  background: #fff8f5;
+  padding: 1rem;
+}
+
+.restore-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin-top: 0.5rem;
+  color: #46564c;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.install-hint {
+  position: relative;
+  margin-top: 1rem;
+  border-radius: 16px;
+  background: #f5f6f2;
+  padding: 0.9rem 2.2rem 0.9rem 1rem;
+  color: #5c6a61;
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.install-hint p + p {
+  margin-top: 0.4rem;
+}
+
+.install-hint-dismiss {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  display: inline-flex;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #89938b;
+  cursor: pointer;
+}
+
+.update-banner {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  left: 1rem;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  border: 1px solid #dce8d1;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(23 68 56 / 0.18);
+  padding: 0.8rem 1rem;
+  color: #1c2a23;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.update-banner span {
+  flex: 1 1 10rem;
+}
