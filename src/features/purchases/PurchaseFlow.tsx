@@ -182,19 +182,36 @@ function PurchaseFlow({
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   }
 
-  const toggleBought = (row: PurchaseRow) => {
-    const marking = row.status !== 'bought'
-    updateRow(row.key, { status: marking ? 'bought' : 'pending' })
-    if (marking) {
-      // Leva o foco (e a rolagem) direto ao preço do item recém-marcado.
-      requestAnimationFrame(() => {
-        const input = document.querySelector<HTMLInputElement>(
-          `[data-price-input="${row.key}"]`,
-        )
-        input?.scrollIntoView({ block: 'nearest' })
-        input?.focus({ preventScroll: true })
-      })
-    }
+  // Comprei/Não achei são ações de definir o estado, não toggles: clicar de
+  // novo no botão já ativo não desmarca (o botão ativo parece "confirmar", e
+  // desmarcar fazia os campos de preço e o total sumirem). Para voltar a
+  // pendente existe o "Desfazer" discreto no item marcado. O preço digitado
+  // fica guardado na linha ao alternar entre os estados.
+  const markBought = (row: PurchaseRow) => {
+    if (row.status === 'bought') return
+    updateRow(row.key, { status: 'bought' })
+    // Leva o foco ao preço do item recém-marcado, rolando só se o campo
+    // estiver fora da tela — rolar sempre desloca o conteúdo sob o dedo.
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        `[data-price-input="${row.key}"]`,
+      )
+      if (!input) return
+      const rect = input.getBoundingClientRect()
+      if (rect.top < 0 || rect.bottom > window.innerHeight) {
+        input.scrollIntoView({ block: 'nearest' })
+      }
+      input.focus({ preventScroll: true })
+    })
+  }
+
+  const markNotFound = (row: PurchaseRow) => {
+    if (row.status === 'not-found') return
+    updateRow(row.key, { status: 'not-found' })
+  }
+
+  const undoStatus = (row: PurchaseRow) => {
+    updateRow(row.key, { status: 'pending' })
   }
 
   const addStandaloneRow = () => {
@@ -536,7 +553,7 @@ function PurchaseFlow({
                         <button
                           type="button"
                           className={`purchase-status-button ${row.status === 'bought' ? 'purchase-status-active' : ''}`}
-                          onClick={() => toggleBought(row)}
+                          onClick={() => markBought(row)}
                           aria-pressed={row.status === 'bought'}
                         >
                           <Check size={14} aria-hidden="true" />
@@ -545,16 +562,22 @@ function PurchaseFlow({
                         <button
                           type="button"
                           className={`purchase-status-button ${row.status === 'not-found' ? 'purchase-status-not-found' : ''}`}
-                          onClick={() =>
-                            updateRow(row.key, {
-                              status: row.status === 'not-found' ? 'pending' : 'not-found',
-                            })
-                          }
+                          onClick={() => markNotFound(row)}
                           aria-pressed={row.status === 'not-found'}
                         >
                           <X size={14} aria-hidden="true" />
                           Não achei
                         </button>
+                        {row.status !== 'pending' && (
+                          <button
+                            type="button"
+                            className="purchase-undo-button"
+                            onClick={() => undoStatus(row)}
+                            aria-label={`Desfazer marcação de ${row.description || 'item'}`}
+                          >
+                            Desfazer
+                          </button>
+                        )}
                       </>
                     )}
                     {(!row.fromList || editing) && (

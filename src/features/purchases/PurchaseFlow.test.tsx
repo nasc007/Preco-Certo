@@ -122,4 +122,64 @@ describe('PurchaseFlow (modo supermercado)', () => {
     expect(draft.remainingItems).toHaveLength(1)
     expect(draft.remainingItems[0].description).toBe('Água — Imperial 1 L')
   })
+
+  it('clicar de novo em Comprei não desmarca nem apaga preço e total; alternar mantém o preço', async () => {
+    render(
+      <PurchaseFlow
+        lists={[list]}
+        products={[]}
+        stores={[store]}
+        initialListId="list-1"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+    expect(await screen.findByText('Água — Imperial 500 ml')).toBeTruthy()
+
+    const boughtButton = () => screen.getAllByRole('button', { name: 'Comprei' })[0]
+    const notFoundButton = () => screen.getAllByRole('button', { name: 'Não achei' })[0]
+
+    // Marca, informa o preço e clica em Comprei de novo (o botão ativo
+    // parece "confirmar"): continua comprado, com preço e total intactos.
+    fireEvent.click(boughtButton())
+    const priceInput = await screen.findByLabelText('Preço pago de Água — Imperial 500 ml')
+    fireEvent.change(priceInput, { target: { value: '3,5' } })
+    expect(screen.getByText('Total parcial: R$ 3,50')).toBeTruthy()
+
+    fireEvent.click(boughtButton())
+    expect(boughtButton().getAttribute('aria-pressed')).toBe('true')
+    expect(
+      (screen.getByLabelText('Preço pago de Água — Imperial 500 ml') as HTMLInputElement)
+        .value,
+    ).toBe('3,5')
+    expect(screen.getByText('Total parcial: R$ 3,50')).toBeTruthy()
+    expect(screen.getByText('1 item comprado')).toBeTruthy()
+
+    // Alternar para Não achei (e reclicar) também não desmarca; ao voltar
+    // para Comprei, o preço digitado continua lá.
+    fireEvent.click(notFoundButton())
+    fireEvent.click(notFoundButton())
+    expect(notFoundButton().getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByLabelText('Preço pago de Água — Imperial 500 ml')).toBeNull()
+    expect(screen.getAllByText('Total parcial: R$ 0,00').length).toBeGreaterThan(0)
+
+    fireEvent.click(boughtButton())
+    expect(
+      (screen.getByLabelText('Preço pago de Água — Imperial 500 ml') as HTMLInputElement)
+        .value,
+    ).toBe('3,5')
+    expect(screen.getByText('Total parcial: R$ 3,50')).toBeTruthy()
+
+    // Voltar a pendente só pelo Desfazer discreto, preservando o preço.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Desfazer marcação de Água — Imperial 500 ml' }),
+    )
+    expect(boughtButton().getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getAllByText('Total parcial: R$ 0,00').length).toBeGreaterThan(0)
+    fireEvent.click(boughtButton())
+    expect(
+      (screen.getByLabelText('Preço pago de Água — Imperial 500 ml') as HTMLInputElement)
+        .value,
+    ).toBe('3,5')
+  })
 })

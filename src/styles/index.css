@@ -1659,6 +1659,22 @@ a:focus-visible {
   color: #8a4a33;
 }
 
+/* Voltar a pendente é ação secundária: discreta, sem competir com
+   Comprei/Não achei (que definem o estado e não desmarcam ao reclicar). */
+.purchase-undo-button {
+  align-self: center;
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 650;
+  color: #77827a;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .purchase-option {
   display: flex;
   align-items: flex-start;
