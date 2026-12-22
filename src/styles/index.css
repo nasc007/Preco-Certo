@@ -1678,17 +1678,36 @@ a:focus-visible {
   accent-color: #174438;
 }
 
-.purchase-total-bar {
+/* Rodapé fixo do fluxo de compra: total, erro e ações sempre visíveis e
+   clicáveis, inclusive no celular. Antes só a barra de total era fixa e os
+   botões Cancelar/Finalizar ficavam abaixo da área visível do modal. */
+.purchase-footer {
   position: sticky;
+  z-index: 2;
   bottom: -1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  border-top: 1px solid #e3ead9;
+  background: #f1f5e9;
+  margin: 0 -1.15rem -1.15rem;
+  padding: 0.85rem 1.15rem 1.15rem;
+}
+
+.purchase-footer .modal-actions {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.purchase-footer .modal-actions .primary-button {
+  flex: 1;
+}
+
+.purchase-total-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  border-top: 1px solid #e3ead9;
-  background: #f1f5e9;
-  margin: 0 -1.15rem;
-  padding: 0.85rem 1.15rem;
   font-size: 0.78rem;
   color: #365044;
 }

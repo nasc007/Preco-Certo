@@ -176,10 +176,29 @@ function PurchaseFlow({
   )
 
   const updateRow = (key: string, patch: Partial<PurchaseRow>) => {
+    // Qualquer correção do usuário invalida o erro anterior: sem isso, o aviso
+    // de uma tentativa antiga continua na tela mesmo com item e preço certos.
+    setError('')
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   }
 
+  const toggleBought = (row: PurchaseRow) => {
+    const marking = row.status !== 'bought'
+    updateRow(row.key, { status: marking ? 'bought' : 'pending' })
+    if (marking) {
+      // Leva o foco (e a rolagem) direto ao preço do item recém-marcado.
+      requestAnimationFrame(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          `[data-price-input="${row.key}"]`,
+        )
+        input?.scrollIntoView({ block: 'nearest' })
+        input?.focus({ preventScroll: true })
+      })
+    }
+  }
+
   const addStandaloneRow = () => {
+    setError('')
     setRows((current) => [
       ...current,
       {
@@ -320,7 +339,6 @@ function PurchaseFlow({
       width="large"
     >
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-        {error && <InlineNotice kind="error">{error}</InlineNotice>}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label="Supermercado" htmlFor="purchase-store">
@@ -328,7 +346,10 @@ function PurchaseFlow({
               id="purchase-store"
               className="field-control"
               value={storeId}
-              onChange={(event) => setStoreId(event.target.value)}
+              onChange={(event) => {
+                setError('')
+                setStoreId(event.target.value)
+              }}
             >
               <option value="">Selecione o supermercado</option>
               {selectableStores.map((store) => (
@@ -485,6 +506,7 @@ function PurchaseFlow({
                           <input
                             className="field-control"
                             inputMode="decimal"
+                            data-price-input={row.key}
                             value={row.price}
                             onChange={(event) =>
                               updateRow(row.key, { price: event.target.value })
@@ -514,11 +536,7 @@ function PurchaseFlow({
                         <button
                           type="button"
                           className={`purchase-status-button ${row.status === 'bought' ? 'purchase-status-active' : ''}`}
-                          onClick={() =>
-                            updateRow(row.key, {
-                              status: row.status === 'bought' ? 'pending' : 'bought',
-                            })
-                          }
+                          onClick={() => toggleBought(row)}
                           aria-pressed={row.status === 'bought'}
                         >
                           <Check size={14} aria-hidden="true" />
@@ -597,25 +615,28 @@ function PurchaseFlow({
           </div>
         )}
 
-        <div className="purchase-total-bar">
-          <span>
-            <ShoppingBasket size={16} aria-hidden="true" />
-            {boughtRows.length} {boughtRows.length === 1 ? 'item comprado' : 'itens comprados'}
-          </span>
-          <strong>Total parcial: {formatMoney(partialTotalCents)}</strong>
-        </div>
+        <div className="purchase-footer">
+          {error && <InlineNotice kind="error">{error}</InlineNotice>}
+          <div className="purchase-total-bar">
+            <span>
+              <ShoppingBasket size={16} aria-hidden="true" />
+              {boughtRows.length} {boughtRows.length === 1 ? 'item comprado' : 'itens comprados'}
+            </span>
+            <strong>Total parcial: {formatMoney(partialTotalCents)}</strong>
+          </div>
 
-        <div className="modal-actions">
-          <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
-            Cancelar
-          </button>
-          <button type="submit" className="primary-button" disabled={saving}>
-            {saving
-              ? 'Salvando...'
-              : editing
-                ? 'Salvar correção'
-                : `Finalizar compra · ${formatMoney(partialTotalCents)}`}
-          </button>
+          <div className="modal-actions">
+            <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
+              Cancelar
+            </button>
+            <button type="submit" className="primary-button" disabled={saving}>
+              {saving
+                ? 'Salvando...'
+                : editing
+                  ? 'Salvar correção'
+                  : `Finalizar compra · ${formatMoney(partialTotalCents)}`}
+            </button>
+          </div>
         </div>
       </form>
     </Modal>
