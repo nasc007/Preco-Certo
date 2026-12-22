@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Search,
+  ShoppingBasket,
   Trash2,
 } from 'lucide-react'
 import { catalogService, priceService, shoppingListService } from '../../app/container'
@@ -24,6 +25,7 @@ import type {
   ShoppingList,
   ShoppingListItem,
   ShoppingListItemDraft,
+  PurchaseResult,
   Store,
   ProductDraft,
 } from '../../domain/entities/catalog'
@@ -31,6 +33,8 @@ import { normalizeSearchText } from '../../domain/validation/catalog'
 import ItemForm from './ItemForm'
 import ListForm from './ListForm'
 import PriceForm from '../prices/PriceForm'
+import PurchaseFlow from '../purchases/PurchaseFlow'
+import { formatMoney } from '../../shared/utils/format'
 
 type Notice = { kind: 'success' | 'error'; text: string }
 
@@ -69,6 +73,7 @@ function ListsPage() {
   const [showItemForm, setShowItemForm] = useState(false)
   const [itemToEdit, setItemToEdit] = useState<ShoppingListItem | undefined>(undefined)
   const [itemToRecordPrice, setItemToRecordPrice] = useState<ShoppingListItem | undefined>(undefined)
+  const [showPurchaseFlow, setShowPurchaseFlow] = useState(false)
 
   const reloadLists = useCallback(async () => {
     setLoading(true)
@@ -181,6 +186,26 @@ function ListsPage() {
     })
   }
 
+  const handlePurchaseSaved = async (result: PurchaseResult) => {
+    setShowPurchaseFlow(false)
+    const extras = [
+      result.transferredList
+        ? `Pendências transferidas para “${result.transferredList.name}”.`
+        : '',
+      result.recordedPriceObservationCount > 0
+        ? `${result.recordedPriceObservationCount} preço(s) salvo(s) como observação.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    setNotice({
+      kind: 'success',
+      text: `Compra registrada: ${formatMoney(result.purchase.totalCents)} em ${result.purchase.storeNameSnapshot}. Veja no Histórico.${extras ? ` ${extras}` : ''}`,
+    })
+    await reloadLists()
+    await reloadSelectedItems()
+  }
+
   const createProductForPrice = async (draft: ProductDraft) => {
     const product = await catalogService.createProduct(draft)
     await reloadLists()
@@ -258,12 +283,21 @@ function ListsPage() {
             </button>
             <button
               type="button"
-              className="primary-button"
+              className="secondary-button"
               onClick={openNewItem}
               disabled={selectedList.isArchived}
             >
               <Plus size={17} aria-hidden="true" />
               Adicionar item
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => setShowPurchaseFlow(true)}
+              disabled={selectedList.isArchived}
+            >
+              <ShoppingBasket size={17} aria-hidden="true" />
+              Iniciar compra
             </button>
           </div>
         </div>
@@ -291,7 +325,7 @@ function ListsPage() {
           </button>
         </div>
         <p className="mb-3 text-xs leading-5 text-muted">
-          Em produtos do catálogo, use “Registrar preço pago” após a compra para guardar o valor como observação. Isso não cria uma compra nem uma despesa.
+          No mercado, use “Iniciar compra” para marcar o que comprou, informar os preços pagos e finalizar: isso cria a compra no histórico e alimenta o painel financeiro.
         </p>
 
         {selectedList.isArchived && (
@@ -428,6 +462,16 @@ function ListsPage() {
             onClose={() => setItemToRecordPrice(undefined)}
             onCreateProduct={createProductForPrice}
             onSave={recordPaidPrice}
+          />
+        )}
+        {showPurchaseFlow && (
+          <PurchaseFlow
+            lists={lists}
+            products={products}
+            stores={stores}
+            initialListId={selectedList.id}
+            onClose={() => setShowPurchaseFlow(false)}
+            onSaved={(result) => void handlePurchaseSaved(result)}
           />
         )}
       </>

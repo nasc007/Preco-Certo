@@ -206,3 +206,72 @@ export interface ListComparison {
     }>
   }
 }
+
+export interface Purchase {
+  id: string
+  storeId: string
+  storeNameSnapshot: string
+  sourceListId?: string
+  sourceListNameSnapshot?: string
+  purchasedAt: string
+  totalCents: number
+  notes?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PurchaseItem {
+  id: string
+  purchaseId: string
+  productId?: string
+  presentationId?: string
+  sourceListItemId?: string
+  description: string
+  brandSnapshot?: string
+  presentationLabelSnapshot?: string
+  presentationQuantitySnapshot?: number
+  presentationUnitSnapshot?: PackageUnit
+  quantity: number
+  unit: PlannedUnit
+  unitPriceCents: number
+  subtotalCents: number
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PurchaseItemDraft {
+  productId?: string
+  presentationId?: string
+  sourceListItemId?: string
+  description: string
+  brandSnapshot?: string
+  presentationLabelSnapshot?: string
+  presentationQuantitySnapshot?: number
+  presentationUnitSnapshot?: PackageUnit
+  quantity: number
+  unit: PlannedUnit
+  unitPriceCents: number
+  recordPriceObservation?: boolean
+}
+
+export interface PurchaseDraft {
+  storeId: string
+  purchasedAt: string
+  sourceListId?: string
+  notes?: string
+  items: PurchaseItemDraft[]
+  remainingItems?: ShoppingListItemDraft[]
+  transferRemainingToNewList?: boolean
+  newListName?: string
+}
+
+export interface PurchaseWithItems {
+  purchase: Purchase
+  items: PurchaseItem[]
+}
+
+export interface PurchaseResult extends PurchaseWithItems {
+  transferredList?: ShoppingList
+  recordedPriceObservationCount: number
+}

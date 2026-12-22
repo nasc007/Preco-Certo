@@ -4,6 +4,7 @@ import type {
   ProductDraft,
   ProductPresentationDraft,
   PriceObservationDraft,
+  PurchaseDraft,
   ShoppingListDraft,
   ShoppingListItemDraft,
   StoreDraft,
@@ -255,5 +256,89 @@ export function validatePriceObservationDraft(
     ...draft,
     observedAt,
     ...(notes ? { notes } : {}),
+  }
+}
+
+export class PurchaseValidationError extends Error {
+  readonly fieldErrors: FieldErrors
+  constructor(fieldErrors: FieldErrors) {
+    super('Revise os campos destacados.')
+    this.name = 'PurchaseValidationError'
+    this.fieldErrors = fieldErrors
+  }
+}
+
+export class PurchaseNotFoundError extends Error {
+  constructor(entityName = 'Compra') {
+    super(`${entityName} não encontrada. Atualize a tela e tente novamente.`)
+    this.name = 'PurchaseNotFoundError'
+  }
+}
+
+export function validatePurchaseDraft(draft: PurchaseDraft): PurchaseDraft {
+  const fieldErrors: FieldErrors = {}
+  const notes = optionalText(draft.notes)
+  const newListName = optionalText(draft.newListName)
+
+  if (!draft.storeId) fieldErrors.storeId = 'Selecione o supermercado.'
+  const purchasedAt = draft.purchasedAt?.trim() ?? ''
+  if (!purchasedAt || Number.isNaN(Date.parse(purchasedAt))) {
+    fieldErrors.purchasedAt = 'Informe a data e a hora da compra.'
+  } else if (Date.parse(purchasedAt) > Date.now() + 60_000) {
+    fieldErrors.purchasedAt = 'A data da compra não pode estar no futuro.'
+  }
+  if (notes && notes.length > 500) fieldErrors.notes = 'Use no máximo 500 caracteres.'
+  if (!draft.items || draft.items.length === 0) {
+    fieldErrors.items = 'Marque ao menos um item como comprado.'
+  }
+  if (draft.transferRemainingToNewList && (!draft.remainingItems || draft.remainingItems.length === 0)) {
+    fieldErrors.remainingItems = 'Não há itens pendentes para transferir.'
+  }
+  if (newListName && newListName.length > 100) {
+    fieldErrors.newListName = 'Use no máximo 100 caracteres.'
+  }
+
+  const items = (draft.items ?? []).map((item, index) => {
+    const key = `item-${index}`
+    const description = item.description?.trim() ?? ''
+    if (!description) fieldErrors[`${key}-description`] = 'Informe o nome do item.'
+    else if (description.length > 160) fieldErrors[`${key}-description`] = 'Use no máximo 160 caracteres.'
+    if (!Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > 1_000_000) {
+      fieldErrors[`${key}-quantity`] = 'Informe uma quantidade maior que zero.'
+    }
+    const validUnit = item.unit === 'pacote' || packageUnits.includes(item.unit)
+    if (!validUnit) fieldErrors[`${key}-unit`] = 'Selecione uma unidade válida.'
+    if (item.unit === 'unidade' && !Number.isInteger(item.quantity)) {
+      fieldErrors[`${key}-quantity`] = 'A quantidade de unidades deve ser inteira.'
+    }
+    if (!Number.isSafeInteger(item.unitPriceCents) || item.unitPriceCents <= 0) {
+      fieldErrors[`${key}-price`] = 'Informe o preço pago, maior que zero.'
+    }
+    if (item.productId && !item.presentationId) {
+      fieldErrors[`${key}-presentation`] = 'Selecione uma apresentação.'
+    }
+    return { ...item, description }
+  })
+
+  let remainingItems = draft.remainingItems
+  if (remainingItems && remainingItems.length > 0) {
+    try {
+      remainingItems = remainingItems.map((item) => validateShoppingListItemDraft(item))
+    } catch (error) {
+      if (error instanceof ShoppingListValidationError) {
+        Object.assign(fieldErrors, error.fieldErrors)
+      } else throw error
+    }
+  }
+
+  if (Object.keys(fieldErrors).length > 0) throw new PurchaseValidationError(fieldErrors)
+
+  return {
+    ...draft,
+    purchasedAt: new Date(purchasedAt).toISOString(),
+    ...(notes ? { notes } : { notes: undefined }),
+    items,
+    ...(remainingItems ? { remainingItems } : {}),
+    ...(newListName ? { newListName } : {}),
   }
 }

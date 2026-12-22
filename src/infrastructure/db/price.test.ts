@@ -55,7 +55,7 @@ describe('local price observations', () => {
       notes: 'Oferta',
     })
     expect(await prices.list(product.id)).toEqual([observation])
-    expect(database.tables.map(({ name }) => name)).not.toContain('purchases')
+    expect(await database.purchases.count()).toBe(0)
   })
 
   it('does not allow a presentation from another product or an archived store', async () => {
@@ -148,7 +148,7 @@ describe('local price observations', () => {
     const upgraded = new PriceCertoDatabase(name)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(4)
+      expect(upgraded.verno).toBe(5)
       expect(await upgraded.shoppingLists.get(list.id)).toMatchObject({ name: list.name })
       const service = new PriceService(new DexiePriceRepository(upgraded))
       await service.record({

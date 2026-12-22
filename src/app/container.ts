@@ -6,6 +6,8 @@ import { ShoppingListService } from '../application/services/shopping-list-servi
 import { DexieShoppingListRepository } from '../infrastructure/repositories/dexie-shopping-list-repository'
 import { DexiePriceRepository } from '../infrastructure/repositories/dexie-price-repository'
 import { PriceService } from '../application/services/price-service'
+import { DexiePurchaseRepository } from '../infrastructure/repositories/dexie-purchase-repository'
+import { PurchaseService } from '../application/services/purchase-service'
 
 export const catalogService = new CatalogService(
   new DexieProductRepository(),
@@ -18,3 +20,5 @@ export const shoppingListService = new ShoppingListService(
 )
 
 export const priceService = new PriceService(new DexiePriceRepository())
+
+export const purchaseService = new PurchaseService(new DexiePurchaseRepository())

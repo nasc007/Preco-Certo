@@ -1,6 +1,6 @@
 # Preço Certo
 
-Aplicativo mobile-first para organizar compras de supermercado, acompanhar preços e entender gastos. A interface funciona sem conta; nesta etapa, o catálogo de produtos, apresentações, categorias e supermercados é salvo localmente no navegador.
+Aplicativo mobile-first para organizar compras de supermercado, acompanhar preços e entender gastos. A interface funciona sem conta; o catálogo de produtos, apresentações, categorias, supermercados, listas, preços observados e compras realizadas são salvos localmente no navegador.
 
 ## Executar localmente
 
@@ -79,12 +79,14 @@ tests/                 # testes unitários, integração e navegador
 
 ## Persistência e privacidade
 
-Os registros de catálogo e listas ficam no IndexedDB do perfil atual do navegador. Eles não são enviados a um servidor e não acompanham o usuário automaticamente para outro dispositivo ou perfil. Limpar os dados do navegador pode removê-los; exportação e restauração de backup serão implementadas em etapa posterior.
+Os registros de catálogo, listas, preços observados e compras ficam no IndexedDB do perfil atual do navegador. Eles não são enviados a um servidor e não acompanham o usuário automaticamente para outro dispositivo ou perfil. Limpar os dados do navegador pode removê-los; exportação e restauração de backup serão implementadas em etapa posterior.
 
 ## Escopo atual
 
 Implementados: cadastro, edição, pesquisa, filtros e arquivamento de produtos comerciais, apresentações, categorias e supermercados. Também estão disponíveis listas com itens cadastrados ou avulsos e registro local de preços por produto, apresentação e supermercado. O comparador normaliza massa, volume e unidade, indica a atualidade dos registros e estima cestas com cobertura explícita; também permite simular a divisão da lista entre dois supermercados. Registrar preço não cria compra nem despesa.
 
-Ainda fora do escopo: fluxo de compras realizadas e despesas, relatórios com dados, backup/restauração e instalação/offline como PWA. A partir de uma lista, o usuário pode registrar um preço pago como observação, sem transformar a marcação do item em compra. Esta versão não contém registros de exemplo.
+Etapa 3 (compras realizadas e dashboard financeiro): a partir de uma lista (botão “Iniciar compra”) ou como compra avulsa (Histórico → “Registrar compra”), o usuário confirma o supermercado, marca itens como comprados informando quantidade e preço pago, marca itens não encontrados e acompanha o total parcial. Ao finalizar, a compra e seus itens são gravados em transação, separados da lista e dos preços observados; itens pendentes/não encontrados podem ser transferidos para uma nova lista (a lista de origem não é alterada) e, com opt-in, os preços pagos de itens do catálogo são salvos como observações de preço, sem duplicar observação idêntica. O Histórico lista as compras, mostra detalhes e permite corrigir (mercado, data, itens, quantidades e preços) ou excluir com confirmação. O Dashboard mostra gastos do mês e do mês anterior com variação percentual, quantidade de compras, ticket médio, mercado onde mais gastou, produtos que mais consumiram dinheiro, gastos por supermercado, gráfico de evolução dos últimos 6 meses e últimas compras — sempre a partir de compras finalizadas, sem dados de exemplo.
+
+Ainda fora do escopo: exportação PDF/Excel, compartilhamento e importação de listas, backup/restauração, instalação/offline como PWA e preços compartilhados entre usuários. Esta versão não contém registros de exemplo.
 
 O planejamento técnico aprovado está em [`docs/arquitetura-tecnica.md`](docs/arquitetura-tecnica.md).

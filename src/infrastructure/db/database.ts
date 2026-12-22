@@ -4,6 +4,8 @@ import type {
   Product,
   ProductPresentation,
   PriceObservation,
+  Purchase,
+  PurchaseItem,
   ShoppingList,
   ShoppingListItem,
   Store,
@@ -19,6 +21,8 @@ export class PriceCertoDatabase extends Dexie {
   shoppingLists!: Table<ShoppingList, string>
   shoppingListItems!: Table<ShoppingListItem, string>
   priceObservations!: Table<PriceObservation, string>
+  purchases!: Table<Purchase, string>
+  purchaseItems!: Table<PurchaseItem, string>
 
   constructor(name = DATABASE_NAME) {
     super(name)
@@ -55,6 +59,13 @@ export class PriceCertoDatabase extends Dexie {
 
     this.version(4).stores({
       priceObservations: 'id,productId,presentationId,storeId,observedAt,createdAt',
+    })
+
+    // Etapa 3: compras realizadas e itens comprados, separados de listas
+    // (planejamento) e de preços observados (nunca são despesa).
+    this.version(5).stores({
+      purchases: 'id,storeId,sourceListId,purchasedAt,createdAt,updatedAt',
+      purchaseItems: 'id,purchaseId,productId,presentationId,createdAt',
     })
   }
 }

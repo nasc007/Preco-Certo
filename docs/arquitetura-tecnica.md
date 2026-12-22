@@ -213,3 +213,14 @@ Para a primeira versão, usar **substituição integral** após confirmação ex
 9. **Evolução:** histórico e gráficos ou outros recursos somente após validação das necessidades e avaliação das dependências.
 
 Cada etapa deve entregar comportamento utilizável e testado antes de iniciar a próxima. A ordem pode ser ajustada após aprovação, sem alterar as separações de domínio descritas acima.
+
+
+## 11. Registro de implementação — Etapa 3 (compras e dashboard financeiro)
+
+Implementado sobre o planejamento acima, sem alterar as separações de domínio:
+
+- Novas tabelas Dexie na **versão 5** do schema: `purchases` e `purchaseItems`, com migração que preserva os dados das versões 1–4. Compra realizada e item comprado são registros próprios, distintos de item planejado (lista) e de observação de preço.
+- Nesta etapa, cada compra finalizada pertence a **um supermercado** (o modo supermercado confirma o mercado antes de marcar os itens); compras em mercados diferentes são registradas como compras separadas. Os snapshots de mercado, produto e apresentação preservam o histórico mesmo se cadastros forem editados ou arquivados depois. O total da compra é recalculado a partir dos itens a cada gravação (nunca editado diretamente).
+- Finalizar uma compra grava compra + itens em uma única transação. Itens pendentes/não encontrados podem ser transferidos para uma nova lista, sem alterar a lista de origem. Com opt-in do usuário, o preço pago de itens do catálogo também é salvo como observação de preço daquele produto naquele mercado, sem duplicar observação idêntica (mesma apresentação, mercado, preço e data); observação continua nunca sendo despesa.
+- Dashboard e histórico derivam exclusivamente de compras finalizadas: total do mês/mês anterior e variação, quantidade de compras, ticket médio, gastos por supermercado, produtos que mais consumiram dinheiro, evolução mensal (gráfico em CSS próprio, sem biblioteca nova) e últimas compras. Corrigir ou excluir uma compra recalcula os indicadores.
+- Continuam fora do escopo até as próximas etapas: exportação PDF/XLSX e `.mercado`, backup/restauração, PWA/offline e qualquer sincronização ou preço compartilhado entre usuários.

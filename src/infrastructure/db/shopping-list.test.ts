@@ -113,7 +113,8 @@ describe('shopping list persistence', () => {
       plannedUnit: 'unidade',
     })
     expect(await catalog.listProducts()).toHaveLength(0)
-    expect(database.tables.map(({ name }) => name)).not.toContain('purchases')
+    expect(await database.purchases.count()).toBe(0)
+    expect(await database.purchaseItems.count()).toBe(0)
   })
 
   it('keeps list data after closing and reopening IndexedDB', async () => {
@@ -165,7 +166,7 @@ describe('shopping list persistence', () => {
     const upgraded = new PriceCertoDatabase(databaseName)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(4)
+      expect(upgraded.verno).toBe(5)
       expect(await upgraded.products.get('legacy-product')).toMatchObject({
         id: 'legacy-product',
         isArchived: false,

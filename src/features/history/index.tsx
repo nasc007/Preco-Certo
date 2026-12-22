@@ -1,19 +1,257 @@
-import { ReceiptText } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react'
+import { catalogService, purchaseService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
+import InlineNotice from '../../components/InlineNotice'
+import Modal from '../../components/Modal'
 import PageHeader from '../../components/PageHeader'
+import type {
+  CatalogProduct,
+  PurchaseResult,
+  PurchaseWithItems,
+  ShoppingList,
+  Store,
+} from '../../domain/entities/catalog'
+import { formatDateTime, formatMoney, formatQuantity } from '../../shared/utils/format'
+import PurchaseFlow from '../purchases/PurchaseFlow'
+
+type Notice = { kind: 'success' | 'error'; text: string }
 
 function HistoryPage() {
+  const [purchases, setPurchases] = useState<PurchaseWithItems[]>([])
+  const [lists, setLists] = useState<ShoppingList[]>([])
+  const [products, setProducts] = useState<CatalogProduct[]>([])
+  const [stores, setStores] = useState<Store[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [selected, setSelected] = useState<PurchaseWithItems | null>(null)
+  const [showFlow, setShowFlow] = useState(false)
+  const [editing, setEditing] = useState<PurchaseWithItems | undefined>(undefined)
+
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const [nextPurchases, nextLists, nextProducts, nextStores] = await Promise.all([
+        purchaseService.list(),
+        shoppingListService.list({ status: 'all' }),
+        catalogService.listProducts({ status: 'all' }),
+        catalogService.listStores({ status: 'all' }),
+      ])
+      setPurchases(nextPurchases)
+      setLists(nextLists)
+      setProducts(nextProducts)
+      setStores(nextStores)
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Não foi possível carregar o histórico.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  const handleSaved = async (result: PurchaseResult) => {
+    setShowFlow(false)
+    const wasEditing = Boolean(editing)
+    setEditing(undefined)
+    setSelected(null)
+    const extras = [
+      result.transferredList
+        ? `Itens pendentes transferidos para a lista “${result.transferredList.name}”.`
+        : '',
+      result.recordedPriceObservationCount > 0
+        ? `${result.recordedPriceObservationCount} preço(s) salvo(s) como observação.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    setNotice({
+      kind: 'success',
+      text: `${wasEditing ? 'Compra corrigida' : 'Compra registrada'}: ${formatMoney(result.purchase.totalCents)} em ${result.purchase.storeNameSnapshot}.${extras ? ` ${extras}` : ''}`,
+    })
+    await reload()
+  }
+
+  const removePurchase = async (entry: PurchaseWithItems) => {
+    const confirmed = window.confirm(
+      `Excluir a compra de ${formatMoney(entry.purchase.totalCents)} em ${entry.purchase.storeNameSnapshot} (${formatDateTime(entry.purchase.purchasedAt)})? Os indicadores serão recalculados sem ela.`,
+    )
+    if (!confirmed) return
+    try {
+      await purchaseService.remove(entry.purchase.id)
+      setSelected(null)
+      setNotice({ kind: 'success', text: 'Compra excluída.' })
+      await reload()
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Não foi possível excluir a compra.',
+      })
+    }
+  }
+
   return (
     <>
-      <PageHeader
-        title="Histórico de compras"
-        description="Consulte compras realizadas e acompanhe os gastos por supermercado."
-      />
-      <EmptyState
-        icon={ReceiptText}
-        title="Seu histórico aparecerá aqui"
-        description="As compras que você registrar, com seus itens, datas e estabelecimentos, formarão seu histórico financeiro."
-      />
+      <div className="feature-heading">
+        <PageHeader
+          title="Histórico de compras"
+          description="Compras finalizadas, com itens, preços pagos e mercado. É daqui que saem os indicadores financeiros."
+        />
+        <button
+          type="button"
+          className="primary-button feature-heading-action"
+          onClick={() => {
+            setEditing(undefined)
+            setShowFlow(true)
+          }}
+        >
+          <Plus size={17} aria-hidden="true" />
+          Registrar compra
+        </button>
+      </div>
+
+      {notice && (
+        <div className="mb-4">
+          <InlineNotice kind={notice.kind}>{notice.text}</InlineNotice>
+        </div>
+      )}
+      {loadError && (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <InlineNotice kind="error">{loadError}</InlineNotice>
+          <button type="button" className="secondary-button" onClick={() => void reload()}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="empty-state-card" role="status">
+          Carregando histórico...
+        </div>
+      ) : purchases.length === 0 ? (
+        <EmptyState
+          icon={ReceiptText}
+          title="Nenhuma compra registrada ainda"
+          description="Finalize uma compra a partir de uma lista ou registre uma compra avulsa. Preços observados não entram aqui: só o que foi efetivamente comprado."
+        />
+      ) : (
+        <div className="purchase-history-list">
+          {purchases.map((entry) => (
+            <article key={entry.purchase.id} className="purchase-history-card">
+              <button type="button" className="purchase-history-main" onClick={() => setSelected(entry)}>
+                <span className="shopping-list-card-icon">
+                  <ReceiptText size={19} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1 text-left">
+                  <strong>{entry.purchase.storeNameSnapshot}</strong>
+                  <small>
+                    {formatDateTime(entry.purchase.purchasedAt)} · {entry.items.length}{' '}
+                    {entry.items.length === 1 ? 'item' : 'itens'}
+                    {entry.purchase.sourceListNameSnapshot
+                      ? ` · lista “${entry.purchase.sourceListNameSnapshot}”`
+                      : ' · compra avulsa'}
+                  </small>
+                </span>
+                <strong className="purchase-history-total">
+                  {formatMoney(entry.purchase.totalCents)}
+                </strong>
+              </button>
+              <div className="shopping-list-card-actions">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Corrigir compra em ${entry.purchase.storeNameSnapshot}`}
+                  onClick={() => {
+                    setEditing(entry)
+                    setShowFlow(true)
+                  }}
+                >
+                  <Pencil size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button shopping-item-remove"
+                  aria-label={`Excluir compra em ${entry.purchase.storeNameSnapshot}`}
+                  onClick={() => void removePurchase(entry)}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {selected && (
+        <Modal
+          title={`Compra em ${selected.purchase.storeNameSnapshot}`}
+          description={`${formatDateTime(selected.purchase.purchasedAt)}${
+            selected.purchase.sourceListNameSnapshot
+              ? ` · lista “${selected.purchase.sourceListNameSnapshot}”`
+              : ' · compra avulsa'
+          }${selected.purchase.notes ? ` · ${selected.purchase.notes}` : ''}`}
+          onClose={() => setSelected(null)}
+          width="large"
+        >
+          <div className="purchase-detail-items">
+            {selected.items.map((item) => (
+              <div key={item.id} className="purchase-detail-item">
+                <div className="min-w-0 flex-1">
+                  <strong>{item.description}</strong>
+                  <small>
+                    {item.presentationLabelSnapshot ? `${item.presentationLabelSnapshot} · ` : ''}
+                    {formatQuantity(item.quantity, item.unit)} × {formatMoney(item.unitPriceCents)}
+                  </small>
+                </div>
+                <strong>{formatMoney(item.subtotalCents)}</strong>
+              </div>
+            ))}
+          </div>
+          <div className="purchase-total-bar">
+            <span>Total da compra</span>
+            <strong>{formatMoney(selected.purchase.totalCents)}</strong>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="secondary-button" onClick={() => void removePurchase(selected)}>
+              <Trash2 size={15} aria-hidden="true" />
+              Excluir compra
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                setEditing(selected)
+                setSelected(null)
+                setShowFlow(true)
+              }}
+            >
+              <Pencil size={15} aria-hidden="true" />
+              Corrigir compra
+            </button>
+            <button type="button" className="primary-button" onClick={() => setSelected(null)}>
+              Fechar
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {showFlow && (
+        <PurchaseFlow
+          lists={lists}
+          products={products}
+          stores={stores}
+          editing={editing}
+          onClose={() => {
+            setShowFlow(false)
+            setEditing(undefined)
+          }}
+          onSaved={(result) => void handleSaved(result)}
+        />
+      )}
     </>
   )
 }
