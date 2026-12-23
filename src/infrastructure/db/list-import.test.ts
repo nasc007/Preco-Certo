@@ -106,8 +106,8 @@ describe('list import .mercado (Etapa 5)', () => {
     expect(imported?.items[2].productId).toBeUndefined()
 
     const products = await catalog.listProducts({ status: 'all' })
-    expect(products).toHaveLength(1)
-    expect(products[0].presentations).toHaveLength(2)
+    const reused = products.find((item) => item.id === product.id)
+    expect(reused?.presentations).toHaveLength(2)
   })
 
   it('creates missing catalog products and round-trips an exported list', async () => {
@@ -171,8 +171,10 @@ describe('list import .mercado (Etapa 5)', () => {
       expect(imported?.items[1]).toMatchObject({ description: 'Banana', plannedQuantity: 6 })
 
       const products = await otherCatalog.listProducts({ status: 'all' })
-      expect(products).toHaveLength(1)
-      expect(products[0]).toMatchObject({ name: 'Café', brand: 'Marca X' })
+      expect(products.find((item) => item.brand === 'Marca X')).toMatchObject({
+        name: 'Café',
+        brand: 'Marca X',
+      })
     } finally {
       await otherDatabase.delete()
     }

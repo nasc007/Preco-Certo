@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { seedDefaultCategories, type AppMetaRecord } from './default-categories'
+import { seedDefaultProducts } from './default-products'
 import type {
   Category,
   Product,
@@ -83,12 +84,36 @@ export class PriceCertoDatabase extends Dexie {
         )
       })
 
-    // Banco novo: a lista pronta já vem na primeira abertura.
-    this.on('populate', (transaction) => {
-      void seedDefaultCategories(
+    // Produtos mais comuns já cadastrados (seed v1, uma única vez por
+    // aparelho, sem marca e sem preço): quem já usa recebe só os que
+    // faltarem; excluídos/arquivados depois não voltam.
+    this.version(7).stores({}).upgrade(async (transaction) => {
+      await seedDefaultCategories(
         transaction.table('categories'),
         transaction.table('appMeta'),
       )
+      await seedDefaultProducts(
+        transaction.table('categories'),
+        transaction.table('products'),
+        transaction.table('productPresentations'),
+        transaction.table('appMeta'),
+      )
+    })
+
+    // Banco novo: categorias e produtos comuns já vêm na primeira abertura.
+    this.on('populate', (transaction) => {
+      void (async () => {
+        await seedDefaultCategories(
+          transaction.table('categories'),
+          transaction.table('appMeta'),
+        )
+        await seedDefaultProducts(
+          transaction.table('categories'),
+          transaction.table('products'),
+          transaction.table('productPresentations'),
+          transaction.table('appMeta'),
+        )
+      })()
     })
   }
 }

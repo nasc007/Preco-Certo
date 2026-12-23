@@ -61,11 +61,11 @@ describe('category management', () => {
     await service.deleteCategory(origin.id, target.id)
 
     expect((await service.listCategories()).map((item) => item.name)).not.toContain('Teste D')
-    const moved = await service.listProducts({ status: 'all' })
-    expect(moved).toHaveLength(1)
-    expect(moved[0].id).toBe(product.id)
-    expect(moved[0].categoryId).toBe(target.id)
-    expect(moved[0].category?.name).toBe('Teste E')
+    const moved = (await service.listProducts({ status: 'all' })).find(
+      (item) => item.id === product.id,
+    )
+    expect(moved?.categoryId).toBe(target.id)
+    expect(moved?.category?.name).toBe('Teste E')
   })
 
   it('deleting with products can leave them without category, never deleting products', async () => {
@@ -79,9 +79,9 @@ describe('category management', () => {
     await service.deleteCategory(category.id)
 
     const products = await service.listProducts({ status: 'all' })
-    expect(products).toHaveLength(1)
-    expect(products[0].categoryId).toBeUndefined()
-    expect(products[0].category).toBeUndefined()
+    const kept = products.find((item) => item.name === 'Maçã' && item.categoryId === undefined)
+    expect(kept).toBeDefined()
+    expect(kept?.category).toBeUndefined()
   })
 
   it('rejects moving products to the category being deleted or to a missing one', async () => {

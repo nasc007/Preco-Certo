@@ -4,6 +4,7 @@ import { purchaseService, shoppingListService } from '../../app/container'
 import FormField from '../../components/FormField'
 import InlineNotice from '../../components/InlineNotice'
 import Modal from '../../components/Modal'
+import Tip from '../../components/Tip'
 import type {
   CatalogProduct,
   PlannedUnit,
@@ -606,13 +607,17 @@ function PurchaseFlow({
             onChange={(event) => setRecordPrices(event.target.checked)}
           />
           <span>
-            Salvar os preços pagos dos itens do catálogo como observações de preço neste mercado.
-            Observações alimentam o comparador e não são despesa.
+            Guardar os preços pagos para comparar depois. Isso só anota o preço neste mercado —
+            não cria gasto novo.
           </span>
         </label>
 
         {!editing && remainingRows.length > 0 && (
           <div className="space-y-2">
+            <Tip id="pendencias-nova-lista">
+              Não achou algum item? Deixe a opção abaixo marcada: o que faltou vai para uma
+              lista nova, para você comprar depois. Nada se perde.
+            </Tip>
             <label className="purchase-option">
               <input
                 type="checkbox"
@@ -620,9 +625,9 @@ function PurchaseFlow({
                 onChange={(event) => setTransferRemaining(event.target.checked)}
               />
               <span>
-                Transferir {remainingRows.length}{' '}
-                {remainingRows.length === 1 ? 'item pendente/não encontrado' : 'itens pendentes/não encontrados'}{' '}
-                para uma nova lista. A lista de origem não é alterada.
+                Guardar {remainingRows.length}{' '}
+                {remainingRows.length === 1 ? 'item que faltou' : 'itens que faltaram'}{' '}
+                numa lista nova, para a próxima compra. A lista original não muda.
               </span>
             </label>
             {transferRemaining && (

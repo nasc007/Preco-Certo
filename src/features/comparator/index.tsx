@@ -4,6 +4,7 @@ import { catalogService, priceService, shoppingListService } from '../../app/con
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
 import PageHeader from '../../components/PageHeader'
+import Tip from '../../components/Tip'
 import type {
   CatalogProduct,
   Category,
@@ -236,7 +237,7 @@ function ComparatorPage() {
       <div className="feature-heading">
         <PageHeader
           title="Comparador de preços"
-          description="Use os preços que você registrou para comparar produtos e estimar suas listas."
+          description="Anote o preço de um produto em mercados diferentes e veja onde ele sai mais barato."
         />
         <button type="button" className="primary-button feature-heading-action"
           onClick={() => setShowPriceForm(true)}>
@@ -245,6 +246,12 @@ function ComparatorPage() {
         </button>
       </div>
 
+      <div className="mb-4">
+        <Tip id="preco-anotado-nao-e-gasto">
+          Anotar um preço aqui <strong>não é gasto</strong> — é só uma anotação para comparar
+          depois. Gasto só entra quando você finaliza uma compra.
+        </Tip>
+      </div>
       {notice && <div className="mb-4"><InlineNotice kind={notice.kind}>{notice.text}</InlineNotice></div>}
       {errorMessage && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -290,10 +297,10 @@ function ComparatorPage() {
               </select>
             </label>
             <label className="comparator-select-field">
-              <span>Apresentação de referência</span>
+              <span>Tamanho da embalagem</span>
               <select value={selectedPresentationId} onChange={(event) => setSelectedPresentationId(event.target.value)}
                 disabled={!selectedProduct}>
-                <option value="">Selecione uma apresentação</option>
+                <option value="">Selecione o tamanho</option>
                 {selectedProduct?.presentations.map((presentation) => (
                   <option key={presentation.id} value={presentation.id}>{presentation.label}</option>
                 ))}
@@ -303,15 +310,16 @@ function ComparatorPage() {
 
           {!selectedProductId ? (
             <EmptyState icon={Scale} title="Escolha um produto para comparar"
-              description="A comparação usa somente preços que você registrou, sem consultar ou inventar ofertas externas." />
+              description="Escolha um produto acima. A comparação usa só os preços que você anotou — nada é inventado." />
           ) : !matchingPresentationCount ? (
-            <EmptyState icon={Scale} title="Produto sem apresentação ativa"
-              description="Cadastre uma apresentação para registrar e comparar preços por unidade equivalente." />
+            <EmptyState icon={Scale} title="Produto sem tamanho de embalagem"
+              description="Edite o produto em Produtos e informe o tamanho da embalagem (ex.: 500 g, 1 L) para poder anotar e comparar preços." />
           ) : productLoading ? (
             <div className="empty-state-card" role="status">Calculando comparação...</div>
           ) : !productComparison ? (
-            <EmptyState icon={Scale} title="Ainda não há preços comparáveis"
-              description="Registre preços deste produto e apresentação. Embalagens de outra dimensão não serão comparadas." />
+            <EmptyState icon={Scale} title="Ainda não há preços para comparar"
+              description="Anote o preço deste produto em pelo menos um mercado. Com preços de dois mercados, você vê onde sai mais barato."
+              action={{ label: 'Anotar um preço', onClick: () => setShowPriceForm(true) }} />
           ) : (
             <>
               <div className="price-summary-grid">
@@ -395,15 +403,16 @@ function ComparatorPage() {
 
           {!selectedListId ? (
             <EmptyState icon={ShoppingBasket} title="Escolha uma lista para comparar"
-              description="A estimativa considera os preços registrados para os itens cadastrados. Itens avulsos sem produto correspondente não recebem preço inventado." />
+              description="Escolha uma lista acima para estimar quanto ela custaria em cada mercado, usando os preços que você anotou." />
           ) : listLoading ? (
             <div className="empty-state-card" role="status">Calculando estimativas...</div>
           ) : selectedItems.length === 0 ? (
             <EmptyState icon={ShoppingBasket} title="Esta lista não tem itens"
               description="Adicione itens à lista antes de comparar os supermercados." />
           ) : !listComparison ? (
-            <EmptyState icon={ShoppingBasket} title="Sem preços conhecidos para a lista"
-              description="Registre preços para os produtos da lista. Itens sem correspondência continuam sem estimativa." />
+            <EmptyState icon={ShoppingBasket} title="Ainda não há preços anotados para esta lista"
+              description="Anote preços dos produtos da lista em algum mercado e volte aqui para comparar."
+              action={{ label: 'Anotar um preço', onClick: () => setShowPriceForm(true) }} />
           ) : (
             <>
               <div className="list-comparison-notice">

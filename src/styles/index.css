@@ -2323,3 +2323,184 @@ a:focus-visible {
 .welcome-footer .modal-actions .primary-button {
   flex: 1;
 }
+
+/* Primeiros passos, guia e dicas (usabilidade para quem está começando) */
+.checklist-card {
+  border: 1px solid #dfe8d2;
+  border-radius: 20px;
+  background: #f7faf0;
+  box-shadow: 0 4px 16px #1c2a2305;
+  padding: 1.1rem;
+}
+
+.checklist-steps {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.checklist-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid #e8ebe4;
+  border-radius: 16px;
+  background: #fff;
+  padding: 0.8rem 0.9rem;
+}
+
+.checklist-step-check {
+  display: flex;
+  height: 26px;
+  width: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #c9d6bd;
+  border-radius: 999px;
+  color: #fff;
+}
+
+.checklist-step-done .checklist-step-check {
+  border-color: #174438;
+  background: #174438;
+}
+
+.checklist-steps strong {
+  display: block;
+  font-size: 0.85rem;
+  color: #1c2a23;
+}
+
+.checklist-step-done strong {
+  color: #6b7a6e;
+  text-decoration: line-through;
+}
+
+.checklist-steps small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #6b7a6e;
+}
+
+.checklist-step-action {
+  flex: 0 0 auto;
+}
+
+.checklist-guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.9rem;
+  border: 0;
+  background: transparent;
+  padding: 0.3rem 0;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: #174438;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 560px) {
+  .checklist-steps li {
+    flex-wrap: wrap;
+  }
+
+  .checklist-steps li > span:nth-child(2) {
+    flex: 1 1 calc(100% - 60px);
+  }
+
+  .checklist-step-action {
+    margin-left: 38px;
+  }
+}
+
+.guide-steps {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-step {
+  display: flex;
+  gap: 0.85rem;
+  border: 1px solid #e8ebe4;
+  border-radius: 16px;
+  background: #fbfcfa;
+  padding: 0.95rem 1rem;
+}
+
+.guide-step-number {
+  display: flex;
+  height: 30px;
+  width: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #174438;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.guide-step h3 {
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #1c2a23;
+}
+
+.guide-step p {
+  margin-top: 0.3rem;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: #55645a;
+}
+
+.guide-step-action {
+  margin-top: 0.65rem;
+}
+
+.tip-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  border: 1px solid #e6eccf;
+  border-radius: 14px;
+  background: #f7faf0;
+  padding: 0.75rem 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #3d4f43;
+}
+
+.tip-icon {
+  flex: 0 0 auto;
+  margin-top: 0.1rem;
+  color: #7a9a3d;
+}
+
+.tip-dismiss {
+  display: flex;
+  height: 26px;
+  width: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b7a6e;
+  cursor: pointer;
+}
+
+.tip-dismiss:hover {
+  background: #edf3e6;
+}

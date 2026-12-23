@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, HardDriveDownload, Share2, ShieldCheck, Smartphone, Upload, X } from 'lucide-react'
+import { CircleHelp, Download, HardDriveDownload, Share2, ShieldCheck, Smartphone, Upload, X } from 'lucide-react'
+import type { PageId } from '../../app/navigation'
+import GettingStartedGuide from '../guide/GettingStartedGuide'
 import PageHeader from '../../components/PageHeader'
 import InlineNotice from '../../components/InlineNotice'
 import { backupService } from '../../app/container'
@@ -30,7 +32,12 @@ function formatDateTime(iso: string): string {
   }).format(new Date(iso))
 }
 
-function SettingsPage() {
+interface SettingsPageProps {
+  onNavigate: (page: PageId) => void
+}
+
+function SettingsPage({ onNavigate }: SettingsPageProps) {
+  const [showGuide, setShowGuide] = useState(false)
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(
     null,
   )
@@ -172,6 +179,27 @@ function SettingsPage() {
 
       <section className="settings-card">
         <span className="settings-icon">
+          <CircleHelp size={21} aria-hidden="true" />
+        </span>
+        <div className="max-w-2xl flex-1">
+          <p className="section-kicker">AJUDA</p>
+          <h2 className="mt-2 text-lg font-extrabold tracking-[-0.035em] text-ink">
+            Como começar
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Um guia rápido, passo a passo e sem complicação: cadastrar o mercado, montar a
+            lista, marcar a compra e comparar preços.
+          </p>
+          <div className="settings-actions">
+            <button type="button" className="primary-button" onClick={() => setShowGuide(true)}>
+              <CircleHelp size={16} aria-hidden="true" /> Ver o guia passo a passo
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card mt-4">
+        <span className="settings-icon">
           <ShieldCheck size={21} aria-hidden="true" />
         </span>
         <div className="max-w-2xl">
@@ -180,7 +208,7 @@ function SettingsPage() {
             Seus dados ficam neste dispositivo
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
-            Produtos, listas, preços observados e compras são salvos localmente no navegador.
+            Produtos, listas, preços anotados e compras são salvos neste aparelho, no navegador.
             Não há conta, servidor externo ou sincronização entre dispositivos — por isso o
             backup abaixo é a sua cópia de segurança.
           </p>
@@ -197,7 +225,7 @@ function SettingsPage() {
             Backup e restauração
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
-            O backup guarda <strong>tudo</strong>: produtos, mercados, listas, preços observados,
+            O backup guarda <strong>tudo</strong>: produtos, mercados, listas, preços anotados,
             compras e gastos. É um arquivo <strong>privado</strong> — guarde em lugar seguro e não
             compartilhe com outras pessoas. Para enviar só uma lista para alguém, use o arquivo{' '}
             <strong>.mercado</strong> no botão Compartilhar da lista, que não leva compras nem gastos.
@@ -337,6 +365,9 @@ function SettingsPage() {
           )}
         </div>
       </section>
+      {showGuide && (
+        <GettingStartedGuide onClose={() => setShowGuide(false)} onNavigate={onNavigate} />
+      )}
     </>
   )
 }

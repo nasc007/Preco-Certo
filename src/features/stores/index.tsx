@@ -91,7 +91,7 @@ function StoresPage() {
       <div className="feature-heading">
         <PageHeader
           title="Supermercados"
-          description="Cadastre e organize os estabelecimentos onde você compra."
+          description="Os mercados onde você costuma comprar. Cadastre o primeiro para começar."
         />
         <button
           type="button"
@@ -162,8 +162,19 @@ function StoresPage() {
           }
           description={
             stores.length === 0
-              ? 'Cadastre os estabelecimentos onde você faz suas compras. Os dados ficam neste dispositivo.'
+              ? 'Comece cadastrando o mercado onde você costuma comprar. É só o nome dele.'
               : 'Tente outra busca ou altere o filtro de situação.'
+          }
+          action={
+            stores.length === 0
+              ? {
+                  label: 'Cadastrar meu primeiro supermercado',
+                  onClick: () => {
+                    setStoreToEdit(null)
+                    setShowForm(true)
+                  },
+                }
+              : undefined
           }
         />
       ) : (

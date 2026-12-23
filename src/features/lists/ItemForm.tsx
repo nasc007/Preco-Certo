@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import FormField from '../../components/FormField'
 import InlineNotice from '../../components/InlineNotice'
 import Modal from '../../components/Modal'
+import Tip from '../../components/Tip'
 import type {
   CatalogProduct,
   PackageUnit,
@@ -23,8 +24,12 @@ interface ItemFormProps {
 }
 
 function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
+  // Com produtos já cadastrados (incl. os comuns prontos), começa pela
+  // escolha do produto; item avulso continua a um toque.
   const [mode, setMode] = useState<'catalog' | 'standalone'>(
-    item?.productId ? 'catalog' : 'standalone',
+    item?.productId || (!item && products.some((product) => !product.isArchived))
+      ? 'catalog'
+      : 'standalone',
   )
   const [search, setSearch] = useState('')
   const [selectedProductId, setSelectedProductId] = useState(item?.productId ?? '')
@@ -81,7 +86,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
         preservedPresentationAvailable && selectedPresentationId === item?.presentationId
           ? item
           : undefined
-      if (!presentation && !preservedPresentation) nextErrors.presentation = 'Selecione uma apresentação.'
+      if (!presentation && !preservedPresentation) nextErrors.presentation = 'Selecione o tamanho da embalagem.'
       if (Object.keys(nextErrors).length > 0) {
         setFieldErrors(nextErrors)
         return
@@ -136,12 +141,17 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
   return (
     <Modal
       title={item ? 'Editar item' : 'Adicionar item'}
-      description="Escolha um produto do catálogo ou adicione um item avulso."
+      description="Escolha um produto já cadastrado ou escreva o item na hora."
       onClose={onClose}
       width="large"
     >
       <form className="space-y-5" onSubmit={handleSubmit} noValidate>
         {formError && <InlineNotice kind="error">{formError}</InlineNotice>}
+
+        <Tip id="item-avulso">
+          Não achou o produto na lista? Toque em <strong>Item avulso</strong> e escreva o nome
+          dele — não precisa cadastrar antes.
+        </Tip>
 
         <div className="item-type-tabs" role="tablist" aria-label="Tipo de item">
           <button
@@ -154,7 +164,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
               setFieldErrors({})
             }}
           >
-            Produto do catálogo
+            Produto cadastrado
           </button>
           <button
             type="button"
@@ -203,7 +213,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
             </FormField>
 
             <FormField
-              label="Apresentação"
+              label="Tamanho da embalagem"
               htmlFor="shopping-list-presentation"
               error={fieldErrors.presentation}
             >
@@ -214,7 +224,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
                 onChange={(event) => setSelectedPresentationId(event.target.value)}
                 disabled={!selectedProductId}
               >
-                <option value="">Selecione uma apresentação</option>
+                <option value="">Selecione o tamanho</option>
                 {presentations.map((presentation) => (
                   <option key={presentation.id} value={presentation.id}>
                     {presentation.label}
@@ -257,7 +267,7 @@ function ItemForm({ products, item, onClose, onSave }: ItemFormProps) {
               />
             </FormField>
             <p className="text-xs leading-5 text-muted">
-              Quantidade em pacotes da apresentação selecionada.
+              Quantos pacotes desse tamanho você quer comprar.
             </p>
           </div>
         ) : (

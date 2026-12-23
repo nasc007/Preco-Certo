@@ -251,7 +251,7 @@ describe('purchase persistence (Etapa 3)', () => {
     const upgraded = new PriceCertoDatabase(databaseName)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(6)
+      expect(upgraded.verno).toBe(7)
       expect((await upgraded.stores.get('legacy-store'))?.name).toBe('Mercado Legado')
       expect((await upgraded.shoppingLists.get('legacy-list'))?.name).toBe('Lista legada')
       expect(await upgraded.purchases.count()).toBe(0)

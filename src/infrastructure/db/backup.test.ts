@@ -93,7 +93,8 @@ describe('backup completo e restauração (Etapa 6)', () => {
     expect(exported.schemaVersion).toBe(5)
     expect(exported.exportedAt).toBe('2026-12-22T20:00:00.000Z')
     const summary = summarizeBackup(exported)
-    expect(summary.counts.products).toBe(1)
+    // 1 produto criado no teste + os produtos comuns prontos.
+    expect(summary.counts.products).toBeGreaterThan(1)
     expect(summary.counts.purchases).toBe(1)
     expect(summary.counts.priceObservations).toBe(1)
 

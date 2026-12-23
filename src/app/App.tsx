@@ -35,7 +35,7 @@ function App() {
     comparator: <ComparatorPage />,
     history: <HistoryPage />,
     reports: <ReportsPage />,
-    settings: <SettingsPage />,
+    settings: <SettingsPage onNavigate={navigate} />,
   } satisfies Record<PageId, ReactNode>
 
   return (

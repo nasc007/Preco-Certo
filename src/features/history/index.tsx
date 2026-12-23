@@ -99,7 +99,7 @@ function HistoryPage() {
       <div className="feature-heading">
         <PageHeader
           title="Histórico de compras"
-          description="Compras finalizadas, com itens, preços pagos e mercado. É daqui que saem os indicadores financeiros."
+          description="Suas compras já feitas, com itens e preços pagos. É daqui que saem os gastos do painel."
         />
         <button
           type="button"
@@ -136,7 +136,14 @@ function HistoryPage() {
         <EmptyState
           icon={ReceiptText}
           title="Nenhuma compra registrada ainda"
-          description="Finalize uma compra a partir de uma lista ou registre uma compra avulsa. Preços observados não entram aqui: só o que foi efetivamente comprado."
+          description="Quando você finalizar uma compra pela lista (ou registrar uma compra aqui), ela aparece neste histórico. Só entra o que você realmente comprou — preço apenas anotado não é gasto."
+          action={{
+            label: 'Registrar uma compra',
+            onClick: () => {
+              setEditing(undefined)
+              setShowFlow(true)
+            },
+          }}
         />
       ) : (
         <div className="purchase-history-list">

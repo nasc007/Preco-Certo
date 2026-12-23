@@ -124,7 +124,7 @@ function ProductPage() {
       <div className="feature-heading">
         <PageHeader
           title="Produtos"
-          description="Organize seu catálogo comercial, marcas e diferentes apresentações."
+          description="Os produtos que você costuma comprar, com o tamanho da embalagem de cada um."
         />
         {tab === 'products' && (
           <button type="button" className="primary-button feature-heading-action" onClick={openNewProduct}>
@@ -217,8 +217,14 @@ function ProductPage() {
             </select>
           </div>
 
+          {!loading && products.length > 0 && (
+            <p className="mb-3 text-xs leading-5 text-muted">
+              Já deixamos alguns produtos comuns prontos para você (arroz, leite, ovos…), sem
+              preço. Você pode editar, arquivar ou cadastrar os seus quando quiser.
+            </p>
+          )}
           {loading ? (
-            <p className="loading-message" role="status">Carregando catálogo…</p>
+            <p className="loading-message" role="status">Carregando produtos…</p>
           ) : filteredProducts.length === 0 ? (
             <EmptyState
               icon={search || categoryFilter || status !== 'active' ? Search : Package}
@@ -233,8 +239,13 @@ function ProductPage() {
               }
               description={
                 products.length === 0
-                  ? 'Cadastre o primeiro produto comercial. Você poderá adicionar várias apresentações ao mesmo produto.'
-                  : 'Ajuste os filtros ou a busca para consultar outros produtos do catálogo.'
+                  ? 'Cadastre um produto que você costuma comprar, com o tamanho da embalagem (ex.: arroz de 5 kg).'
+                  : 'Ajuste os filtros ou a busca para ver outros produtos.'
+              }
+              action={
+                products.length === 0
+                  ? { label: 'Cadastrar produto', onClick: openNewProduct }
+                  : undefined
               }
             />
           ) : (
@@ -313,7 +324,7 @@ function ProductCard({ product, onEdit, onToggleArchive }: ProductCardProps) {
               </span>
             ))}
             {product.presentations.length === 0 && (
-              <span className="text-[11px] text-muted">Sem apresentações cadastradas</span>
+              <span className="text-[11px] text-muted">Sem tamanho de embalagem cadastrado</span>
             )}
           </div>
         </div>
@@ -322,7 +333,7 @@ function ProductCard({ product, onEdit, onToggleArchive }: ProductCardProps) {
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
           <Layers3 size={14} aria-hidden="true" />
           {product.presentations.length}{' '}
-          {product.presentations.length === 1 ? 'apresentação' : 'apresentações'}
+          {product.presentations.length === 1 ? 'tamanho de embalagem' : 'tamanhos de embalagem'}
         </span>
         <div className="flex items-center gap-1">
           <button

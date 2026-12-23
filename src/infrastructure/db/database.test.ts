@@ -7,6 +7,7 @@ import { DexieProductRepository } from '../repositories/dexie-product-repository
 import { DexieStoreRepository } from '../repositories/dexie-store-repository'
 import { createUuidV4 } from '../../shared/utils/uuid'
 import { PriceCertoDatabase } from './database'
+import { DEFAULT_PRODUCTS } from './default-products'
 
 describe('local catalog database', () => {
   let database: PriceCertoDatabase
@@ -52,7 +53,8 @@ describe('local catalog database', () => {
     expect(updated.presentations).toHaveLength(3)
 
     await service.archiveProduct(product.id, true)
-    expect(await service.listProducts({ status: 'active' })).toHaveLength(0)
+    // Os produtos comuns prontos continuam ativos; só o criado foi arquivado.
+    expect(await service.listProducts({ status: 'active' })).toHaveLength(DEFAULT_PRODUCTS.length)
     expect(await service.listProducts({ status: 'archived' })).toHaveLength(1)
   })
 
@@ -99,7 +101,7 @@ describe('local catalog database', () => {
       presentations: [],
     })
 
-    expect((await service.listProducts({ search: 'queijo' })).map(({ name }) => name)).toEqual([
+    expect((await service.listProducts({ search: 'queijo minas' })).map(({ name }) => name)).toEqual([
       'Queijo Minas',
     ])
     expect((await service.listProducts({ search: 'MARCA X' })).map(({ name }) => name)).toEqual([
@@ -171,7 +173,7 @@ describe('local catalog database', () => {
     const upgraded = new PriceCertoDatabase(databaseName)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(6)
+      expect(upgraded.verno).toBe(7)
       expect(await upgraded.products.get('legacy-product')).toMatchObject({
         id: 'legacy-product',
         isArchived: false,

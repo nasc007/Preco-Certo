@@ -6,13 +6,16 @@ import {
   ClipboardList,
   Package,
   ReceiptText,
+  CircleHelp,
   Scale,
   ShoppingBasket,
   Sparkles,
   Store,
   Ticket,
 } from 'lucide-react'
-import { priceService, purchaseService, shoppingListService } from '../../app/container'
+import { catalogService, priceService, purchaseService, shoppingListService } from '../../app/container'
+import GettingStartedChecklist from '../guide/GettingStartedChecklist'
+import GettingStartedGuide from '../guide/GettingStartedGuide'
 import InlineNotice from '../../components/InlineNotice'
 import PageHeader from '../../components/PageHeader'
 import type { PageId } from '../../app/navigation'
@@ -38,7 +41,7 @@ const shortcuts: { title: string; description: string; page: PageId; icon: typeo
   },
   {
     title: 'Compare mercados',
-    description: 'Use os preços observados para descobrir onde economizar.',
+    description: 'Anote preços em mercados diferentes e veja onde sai mais barato.',
     page: 'comparator',
     icon: Scale,
   },
@@ -47,6 +50,8 @@ const shortcuts: { title: string; description: string; page: PageId; icon: typeo
 function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [activeListCount, setActiveListCount] = useState(0)
+  const [storeCount, setStoreCount] = useState(0)
+  const [showGuide, setShowGuide] = useState(false)
   const [priceCount, setPriceCount] = useState(0)
   const [loadError, setLoadError] = useState('')
 
@@ -56,12 +61,14 @@ function DashboardPage({ onNavigate }: DashboardPageProps) {
       purchaseService.dashboard(),
       shoppingListService.list({ status: 'active' }),
       priceService.list(),
+      catalogService.listStores({ status: 'active' }),
     ])
-      .then(([nextSummary, lists, prices]) => {
+      .then(([nextSummary, lists, prices, stores]) => {
         if (cancelled) return
         setSummary(nextSummary)
         setActiveListCount(lists.length)
         setPriceCount(prices.length)
+        setStoreCount(stores.length)
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -121,7 +128,7 @@ function DashboardPage({ onNavigate }: DashboardPageProps) {
     <>
       <PageHeader
         title="Seu painel de compras"
-        description="Gastos reais das compras finalizadas, listas em andamento e preços observados — tudo salvo neste aparelho."
+        description="Quanto você gastou, suas listas e os preços que anotou — tudo salvo neste aparelho."
       />
 
       {loadError && (
@@ -145,7 +152,7 @@ function DashboardPage({ onNavigate }: DashboardPageProps) {
           </h2>
           <p className="mt-3 max-w-md text-sm leading-6 text-white/75">
             {hasPurchases
-              ? `${activeListCount} lista(s) em andamento e ${priceCount} preço(s) observado(s) para comparar.`
+              ? `${activeListCount} lista(s) em andamento e ${priceCount} preço(s) anotado(s) para comparar.`
               : 'Finalize sua primeira compra a partir de uma lista para ver aqui os gastos reais do mês.'}
           </p>
           <button
@@ -155,6 +162,14 @@ function DashboardPage({ onNavigate }: DashboardPageProps) {
           >
             {hasPurchases ? 'Ver histórico de compras' : 'Ver minhas listas'}
             <ArrowUpRight size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="ml-2 mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <CircleHelp size={16} aria-hidden="true" />
+            Como começar
           </button>
         </div>
         <div className="hero-illustration" aria-hidden="true">
@@ -169,6 +184,19 @@ function DashboardPage({ onNavigate }: DashboardPageProps) {
           <span className="hero-spark hero-spark-two">✳</span>
         </div>
       </section>
+
+      {summary && (
+        <div className="mt-6">
+          <GettingStartedChecklist
+            data={{
+              storeCount,
+              listCount: activeListCount,
+              purchaseCount: summary.totalPurchaseCount,
+            }}
+            onNavigate={onNavigate}
+          />
+        </div>
+      )}
 
       <section className="mt-6" aria-labelledby="overview-title">
         <div className="mb-3 flex items-end justify-between gap-4">
@@ -351,6 +379,9 @@ function DashboardPage({ onNavigate }: DashboardPageProps) {
           ))}
         </div>
       </section>
+      {showGuide && (
+        <GettingStartedGuide onClose={() => setShowGuide(false)} onNavigate={onNavigate} />
+      )}
     </>
   )
 }

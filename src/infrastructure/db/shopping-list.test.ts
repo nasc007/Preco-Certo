@@ -112,7 +112,8 @@ describe('shopping list persistence', () => {
       plannedQuantity: 1,
       plannedUnit: 'unidade',
     })
-    expect(await catalog.listProducts()).toHaveLength(0)
+    // Item avulso não cria produto: só os produtos comuns prontos existem.
+    expect((await catalog.listProducts()).every((p) => p.brand === undefined)).toBe(true)
     expect(await database.purchases.count()).toBe(0)
     expect(await database.purchaseItems.count()).toBe(0)
   })
@@ -166,7 +167,7 @@ describe('shopping list persistence', () => {
     const upgraded = new PriceCertoDatabase(databaseName)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(6)
+      expect(upgraded.verno).toBe(7)
       expect(await upgraded.products.get('legacy-product')).toMatchObject({
         id: 'legacy-product',
         isArchived: false,

@@ -55,7 +55,7 @@ function optionalText(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined
 }
 
-function packageLabel(quantity: number, unit: PackageUnit): string {
+export function packageLabel(quantity: number, unit: PackageUnit): string {
   const amount = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(quantity)
   const unitLabel = unit === 'l' ? 'L' : unit === 'unidade' ? 'un.' : unit
   return `${amount} ${unitLabel}`

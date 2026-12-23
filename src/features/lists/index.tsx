@@ -361,7 +361,7 @@ function ListsPage() {
           </button>
         </div>
         <p className="mb-3 text-xs leading-5 text-muted">
-          No mercado, use “Iniciar compra” para marcar o que comprou, informar os preços pagos e finalizar: isso cria a compra no histórico e alimenta o painel financeiro.
+          No mercado, toque em “Iniciar compra”, marque o que pegou com o preço de cada item e finalize. A compra entra no histórico e no painel de gastos.
         </p>
 
         {selectedList.isArchived && (
@@ -376,8 +376,13 @@ function ListsPage() {
             title={itemSearch ? 'Nenhum item encontrado' : 'Esta lista está vazia'}
             description={
               itemSearch
-                ? 'Tente outra descrição ou apresentação.'
-                : 'Use o botão Adicionar item para incluir produtos do catálogo ou itens avulsos.'
+                ? 'Tente escrever de outro jeito.'
+                : 'Toque em Adicionar item e escolha entre os produtos prontos — ou escreva o item na hora, sem precisar cadastrar antes.'
+            }
+            action={
+              itemSearch
+                ? undefined
+                : { label: 'Adicionar o primeiro item', onClick: openNewItem }
             }
           />
         ) : (
@@ -607,8 +612,9 @@ function ListsPage() {
           description={
             search
               ? 'Tente outro nome ou altere o filtro de situação.'
-              : 'Crie uma lista para organizar os itens da próxima compra.'
+              : 'Crie sua primeira lista com o que precisa comprar. Já deixamos produtos comuns prontos para você escolher.'
           }
+          action={search ? undefined : { label: 'Criar minha primeira lista', onClick: openNewList }}
         />
       ) : (
         <div className="shopping-list-grid">
