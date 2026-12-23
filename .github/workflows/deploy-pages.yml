@@ -1,0 +1,64 @@
+name: Publicar no GitHub Pages
+
+# Publica o Preço Certo em https://nasc007.github.io/Preco-Certo/
+# Passo único do dono do repositório: Settings → Pages → Source:
+# "GitHub Actions". Depois disso, todo push na main republica o app.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Preparar o Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar os ícones do PWA
+        run: node scripts/generate-icons.mjs
+
+      - name: Rodar os testes
+        run: npm test
+
+      - name: Gerar o build de produção
+        env:
+          VITE_BASE_PATH: /Preco-Certo/
+        run: npm run build
+
+      - name: Configurar o GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Enviar o build
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
