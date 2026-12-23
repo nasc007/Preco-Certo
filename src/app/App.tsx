@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import AppShell from '../components/AppShell'
+import WelcomeInstall from '../components/WelcomeInstall'
 import type { PageId } from './navigation'
 import DashboardPage from '../features/dashboard'
 import ListsPage from '../features/lists'
@@ -38,6 +39,7 @@ function App() {
   return (
     <AppShell activePage={activePage} onNavigate={navigate}>
       {pageContent[activePage]}
+      <WelcomeInstall />
       {applyUpdate && (
         <div className="update-banner" role="status">
           <span>Nova versão do Preço Certo disponível.</span>

@@ -102,7 +102,7 @@ O workflow `.github/workflows/deploy-pages.yml` testa, gera o build com base `/P
 
 <https://nasc007.github.io/Preco-Certo/>
 
-No celular, abra essa URL no Chrome (Android) e toque em **Instalar aplicativo** (menu ⋮ ou o botão em Configurações do app). No iPhone/iPad, abra no Safari, toque em **Compartilhar → Adicionar à Tela de Início**. Instalado, o Preço Certo abre como aplicativo e funciona sem internet; os dados continuam salvos só naquele aparelho/navegador, então faça backup de vez em quando em Configurações.
+No celular, abra essa URL no Chrome (Android) e toque em **Instalar aplicativo** (menu ⋮ ou o botão em Configurações do app). No iPhone/iPad, abra no Safari, toque em **Compartilhar → Adicionar à Tela de Início**. Na primeira abertura pelo navegador, o próprio app mostra um aviso pedindo para instalar e abrir pelo ícone (uma única vez; dá para continuar no navegador). Instalado, o Preço Certo abre como aplicativo e funciona sem internet; os dados continuam salvos só naquele aparelho/navegador, então faça backup de vez em quando em Configurações.
 
 Para gerar os ícones do PWA novamente: `npm run icons` (script sem dependências, a partir do desenho do favicon).
 
