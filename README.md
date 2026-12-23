@@ -1,6 +1,8 @@
 # Preço Certo
 
-Aplicativo mobile-first para organizar compras de supermercado, acompanhar preços e entender gastos. A interface funciona sem conta; o catálogo de produtos, apresentações, categorias, supermercados, listas, preços observados e compras realizadas são salvos localmente no navegador.
+Aplicativo mobile-first para organizar compras de supermercado, acompanhar preços e entender gastos, pensado para ser fácil de usar também por pessoas leigas. Funciona sem conta e sem servidor: produtos, categorias, supermercados, listas, preços anotados e compras realizadas ficam salvos localmente no aparelho.
+
+**Usar agora:** <https://nasc007.github.io/Preco-Certo/> — abra no celular e instale na tela inicial (menu ⋮ → **Instalar aplicativo** no Android; **Compartilhar → Adicionar à Tela de Início** no iPhone). Depois, abra sempre pelo ícone: os dados ficam salvos naquele aparelho/navegador e o app funciona sem internet. Na primeira abertura, um guia **Como começar** e um checklist de primeiros passos mostram o caminho, e o app já vem com categorias e produtos comuns prontos para usar.
 
 ## Executar localmente
 
@@ -55,7 +57,7 @@ Para executar somente a verificação de tipos, use `npm run typecheck`.
 - Vite para desenvolvimento e build.
 - Tailwind CSS para estilos.
 - Dexie.js sobre IndexedDB para persistência local.
-- Vitest e fake-indexeddb para testes da camada de dados.
+- Vitest, fake-indexeddb, jsdom e Testing Library para os testes automatizados.
 - Lucide React para ícones.
 
 Não há servidor, API externa, login ou sincronização entre dispositivos.
@@ -75,6 +77,8 @@ src/
     exports/           # geração local de PDF/XLSX e compartilhamento/download
   pwa/                 # service worker, registro/atualização e convite de instalação
   styles/              # estilos globais e tokens visuais
+public/                # manifest do PWA e ícones
+scripts/               # geração dos ícones do PWA (sem dependências)
 tests/                 # testes unitários, integração e navegador
 ```
 
@@ -88,11 +92,11 @@ Implementados: cadastro, edição, pesquisa, filtros e arquivamento de produtos 
 
 Etapa 3 (compras realizadas e dashboard financeiro): a partir de uma lista (botão “Iniciar compra”) ou como compra avulsa (Histórico → “Registrar compra”), o usuário confirma o supermercado, marca itens como comprados informando quantidade e preço pago, marca itens não encontrados e acompanha o total parcial. Ao finalizar, a compra e seus itens são gravados em transação, separados da lista e dos preços observados; itens pendentes/não encontrados podem ser transferidos para uma nova lista (a lista de origem não é alterada) e, com opt-in, os preços pagos de itens do catálogo são salvos como observações de preço, sem duplicar observação idêntica. O Histórico lista as compras, mostra detalhes e permite corrigir (mercado, data, itens, quantidades e preços) ou excluir com confirmação. O Dashboard mostra gastos do mês e do mês anterior com variação percentual, quantidade de compras, ticket médio, mercado onde mais gastou, produtos que mais consumiram dinheiro, gastos por supermercado, gráfico de evolução dos últimos 6 meses e últimas compras — sempre a partir de compras finalizadas, sem dados de exemplo.
 
-Etapa 5 (compartilhamento, PDF e Excel): na lista aberta, o botão “Compartilhar” exporta a lista em PDF (nome, data, itens, quantidades/unidades, preços estimados com mercado/data da última observação, total estimado com cobertura explícita e espaço para observações), planilha Excel .xlsx (Produto, Marca, Quantidade, Unidade, Preço, Subtotal e Status, com preços como números formatados), arquivo `.mercado` (JSON versionado só com o necessário para reconstruir a lista, sem compras/gastos/histórico) e texto simples para colar no WhatsApp. Compartilhar usa a Web Share API com arquivo quando o aparelho suporta (seletor nativo com WhatsApp, e-mail etc.) e cai para download quando não suporta; cada formato também tem botão “Baixar”. Preço estimado vem somente do último preço observado conhecido do produto/apresentação (normalizado pelo conteúdo quando a apresentação é outra); item sem preço conhecido fica sem valor e fora do total, com a cobertura sempre indicada. Em “Minhas listas”, o botão “Importar lista” lê um arquivo `.mercado`, valida formato/versão com mensagens claras em caso de arquivo inválido, mostra prévia (nome, itens e repetições juntadas) e só grava após confirmação: cria sempre uma lista nova (nome ajustado com “(importada)” se já existir uma igual, sem sobrescrever nada), reutiliza produto/apresentação equivalentes do catálogo e cadastra os que faltarem, em uma única transação. Itens da lista ganharam campo de observação opcional, que viaja no `.mercado`, no PDF e no texto. PDF e XLSX são gerados localmente por código próprio, sem biblioteca nova (ver `docs/arquitetura-tecnica.md`, seção 12).
+Etapa 5 (compartilhamento, PDF e Excel): na lista aberta, o botão “Compartilhar” exporta a lista em PDF (nome, data, itens, quantidades/unidades, preços estimados com mercado/data da última observação, total estimado com cobertura explícita e espaço para observações), planilha Excel .xlsx (Produto, Marca, Quantidade, Unidade, Preço, Subtotal e Status, com preços como números formatados), arquivo `.mercado` (JSON versionado só com o necessário para reconstruir a lista, sem compras/gastos/histórico) e texto simples para colar no WhatsApp. Compartilhar usa a Web Share API com arquivo quando o aparelho suporta (seletor nativo com WhatsApp, e-mail etc.); sem suporte (por exemplo, acesso pela rede local sem HTTPS), o texto ganha botão **Enviar no WhatsApp** e copiar usa caminho alternativo, e os arquivos caem para download com aviso explicativo; cada formato também tem botão “Baixar”. Preço estimado vem somente do último preço observado conhecido do produto/apresentação (normalizado pelo conteúdo quando a apresentação é outra); item sem preço conhecido fica sem valor e fora do total, com a cobertura sempre indicada. Em “Minhas listas”, o botão “Importar lista” lê um arquivo `.mercado`, valida formato/versão com mensagens claras em caso de arquivo inválido, mostra prévia (nome, itens e repetições juntadas) e só grava após confirmação: cria sempre uma lista nova (nome ajustado com “(importada)” se já existir uma igual, sem sobrescrever nada), reutiliza produto/apresentação equivalentes do catálogo e cadastra os que faltarem, em uma única transação. Itens da lista ganharam campo de observação opcional, que viaja no `.mercado`, no PDF e no texto. PDF e XLSX são gerados localmente por código próprio, sem biblioteca nova (ver `docs/arquitetura-tecnica.md`, seção 12).
 
 Etapa 6 (PWA, offline, backup e publicação): o app é instalável na tela inicial (manifest + ícones próprios, botão de instalação quando o navegador oferece e instruções para Android/iOS em Configurações), funciona offline depois da primeira visita (service worker próprio com precache do app shell e aviso de nova versão com botão Atualizar — a sessão aberta nunca é quebrada) e tem backup completo/restauração em Configurações (JSON versionado com todas as tabelas, validação completa, prévia com contagens e restauração transacional que preserva IDs; se falhar, os dados atuais ficam intactos). A publicação é pelo GitHub Pages a partir deste repositório (ver abaixo).
 
-Ainda fora do escopo: preços compartilhados entre usuários (Etapa 7, apenas desenhada) e qualquer login/backend. Esta versão não contém registros de exemplo.
+Ainda fora do escopo: preços compartilhados entre usuários (Etapa 7, apenas desenhada) e qualquer login/backend. Não há dados de exemplo de listas, preços ou compras: os únicos registros iniciais são as categorias e os produtos comuns prontos, sem marca e sem preço, editáveis e excluíveis pelo usuário.
 
 ## Publicar e instalar (GitHub Pages)
 
