@@ -5,6 +5,7 @@ import type { PageId } from './navigation'
 import DashboardPage from '../features/dashboard'
 import ListsPage from '../features/lists'
 import ProductsPage from '../features/products'
+import CategoriesPage from '../features/categories'
 import StoresPage from '../features/stores'
 import ComparatorPage from '../features/comparator'
 import HistoryPage from '../features/history'
@@ -29,6 +30,7 @@ function App() {
     dashboard: <DashboardPage onNavigate={navigate} />,
     lists: <ListsPage />,
     products: <ProductsPage />,
+    categories: <CategoriesPage />,
     stores: <StoresPage />,
     comparator: <ComparatorPage />,
     history: <HistoryPage />,

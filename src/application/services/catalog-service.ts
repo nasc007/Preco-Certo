@@ -72,6 +72,10 @@ export class CatalogService {
     return this.categories.setArchived(id, archived)
   }
 
+  deleteCategory(id: string, moveProductsToCategoryId?: string): Promise<void> {
+    return this.categories.delete(id, moveProductsToCategoryId)
+  }
+
   listStores(filters?: StoreFilters): Promise<Store[]> {
     return this.stores.list(filters)
   }

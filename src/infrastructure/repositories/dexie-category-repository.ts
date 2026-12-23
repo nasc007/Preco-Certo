@@ -75,6 +75,29 @@ export class DexieCategoryRepository implements CategoryRepository {
     return updatedCategory
   }
 
+  async delete(id: string, moveProductsToCategoryId?: string): Promise<void> {
+    await this.db.transaction('rw', this.db.categories, this.db.products, async () => {
+      const current = await this.db.categories.get(id)
+      if (!current) throw new CatalogNotFoundError('Categoria')
+      if (moveProductsToCategoryId) {
+        if (moveProductsToCategoryId === id) {
+          throw new Error('Escolha outra categoria para mover os produtos.')
+        }
+        const target = await this.db.categories.get(moveProductsToCategoryId)
+        if (!target) throw new CatalogNotFoundError('Categoria de destino')
+      }
+      const now = new Date().toISOString()
+      const linked = await this.db.products.where('categoryId').equals(id).toArray()
+      for (const product of linked) {
+        await this.db.products.update(product.id, {
+          categoryId: moveProductsToCategoryId,
+          updatedAt: now,
+        })
+      }
+      await this.db.categories.delete(id)
+    })
+  }
+
   private async assertNameAvailable(name: string, exceptId?: string): Promise<void> {
     const normalizedName = normalizeSearchText(name)
     const duplicates = await this.db.categories.toArray()

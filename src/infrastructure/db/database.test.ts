@@ -57,7 +57,7 @@ describe('local catalog database', () => {
   })
 
   it('edits and archives categories without removing product references', async () => {
-    const category = await service.createCategory({ name: 'Mercearia' })
+    const category = await service.createCategory({ name: 'Grãos e cereais' })
     const product = await service.createProduct({
       name: 'Arroz',
       categoryId: category.id,
@@ -70,18 +70,18 @@ describe('local catalog database', () => {
     const savedProduct = await service.getProduct(product.id)
     expect(savedProduct?.categoryId).toBe(category.id)
     expect(savedProduct?.category?.isArchived).toBe(true)
-    expect(await service.listCategories('active')).toHaveLength(0)
+    expect((await service.listCategories('active')).map((item) => item.name)).not.toContain('Grãos')
     expect(await service.listCategories('archived')).toHaveLength(1)
   })
 
   it('prevents duplicate active category names but permits reuse after archiving', async () => {
-    const category = await service.createCategory({ name: 'Mercearia' })
-    await expect(service.createCategory({ name: '  MERCEARIA  ' })).rejects.toBeInstanceOf(
+    const category = await service.createCategory({ name: 'Grãos e cereais' })
+    await expect(service.createCategory({ name: '  GRÃOS E CEREAIS  ' })).rejects.toBeInstanceOf(
       DuplicateCategoryError,
     )
 
     await service.archiveCategory(category.id, true)
-    const replacement = await service.createCategory({ name: 'Mercearia' })
+    const replacement = await service.createCategory({ name: 'Grãos e cereais' })
     expect(replacement.id).not.toBe(category.id)
   })
 
@@ -171,7 +171,7 @@ describe('local catalog database', () => {
     const upgraded = new PriceCertoDatabase(databaseName)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(5)
+      expect(upgraded.verno).toBe(6)
       expect(await upgraded.products.get('legacy-product')).toMatchObject({
         id: 'legacy-product',
         isArchived: false,

@@ -7,6 +7,7 @@ import {
   Scale,
   Settings,
   Store,
+  Tags,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -14,6 +15,7 @@ export type PageId =
   | 'dashboard'
   | 'lists'
   | 'products'
+  | 'categories'
   | 'stores'
   | 'comparator'
   | 'history'
@@ -30,6 +32,7 @@ export const navigationItems: NavigationItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: House },
   { id: 'lists', label: 'Minhas listas', icon: ClipboardList },
   { id: 'products', label: 'Produtos', icon: Package },
+  { id: 'categories', label: 'Categorias', icon: Tags },
   { id: 'stores', label: 'Supermercados', icon: Store },
   { id: 'comparator', label: 'Comparador de preços', icon: Scale },
   { id: 'history', label: 'Histórico de compras', icon: ReceiptText },

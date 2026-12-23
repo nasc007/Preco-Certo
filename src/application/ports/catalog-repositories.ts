@@ -25,6 +25,7 @@ export interface CategoryRepository {
   create(draft: CategoryDraft): Promise<Category>
   update(id: string, draft: CategoryDraft): Promise<Category>
   setArchived(id: string, archived: boolean): Promise<Category>
+  delete(id: string, moveProductsToCategoryId?: string): Promise<void>
 }
 
 export interface StoreRepository {

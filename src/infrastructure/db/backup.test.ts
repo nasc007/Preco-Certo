@@ -38,7 +38,7 @@ describe('backup completo e restauração (Etapa 6)', () => {
     )
     const lists = new ShoppingListService(new DexieShoppingListRepository(database))
     const purchases = new PurchaseService(new DexiePurchaseRepository(database))
-    const category = await catalog.createCategory({ name: 'Mercearia' })
+    const category = await catalog.createCategory({ name: 'Categoria do backup' })
     const store = await catalog.createStore({ name: 'Mercado Central' })
     const product = await catalog.createProduct({
       name: 'Arroz',

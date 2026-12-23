@@ -148,7 +148,7 @@ describe('local price observations', () => {
     const upgraded = new PriceCertoDatabase(name)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(5)
+      expect(upgraded.verno).toBe(6)
       expect(await upgraded.shoppingLists.get(list.id)).toMatchObject({ name: list.name })
       const service = new PriceService(new DexiePriceRepository(upgraded))
       await service.record({
