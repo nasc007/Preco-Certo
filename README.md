@@ -82,9 +82,13 @@ scripts/               # geração dos ícones do PWA (sem dependências)
 tests/                 # testes unitários, integração e navegador
 ```
 
-## Persistência e privacidade
+## Persistência, privacidade e LGPD
 
-Os registros de catálogo, listas, preços observados e compras ficam no IndexedDB do perfil atual do navegador. Eles não são enviados a um servidor e não acompanham o usuário automaticamente para outro dispositivo ou perfil. Limpar os dados do navegador pode removê-los. Em **Configurações → Backup e restauração** é possível baixar/compartilhar um backup completo (arquivo JSON privado, com compras e gastos) e restaurá-lo depois — a restauração mostra um resumo e só substitui os dados atuais após confirmação. Não confunda com o arquivo `.mercado`, que leva só uma lista e pode ser compartilhado.
+Os registros de catálogo, listas, preços observados e compras ficam no IndexedDB do perfil atual do navegador; preferências simples (tema, dicas e avisos dispensados) ficam no armazenamento local do navegador. Não há conta, servidor do aplicativo, anúncios, analytics, rastreamento ou cookies próprios — por isso não há banner de cookies. Os dados não são enviados automaticamente e não acompanham o usuário para outro dispositivo ou perfil; eles só saem do aparelho quando a pessoa escolhe baixar, compartilhar ou enviar um arquivo/texto. Limpar os dados do navegador pode removê-los.
+
+Em **Configurações → Privacidade e LGPD** está o aviso completo, em linguagem simples: quais informações ficam no aparelho, para que servem, quando podem sair (backup, `.mercado`, PDF, Excel, texto e aplicativos escolhidos pela pessoa), o registro técnico de IP feito pelo GitHub Pages ao abrir/atualizar a página, retenção, segurança, canal de contato e como exercer direitos de acesso, correção, cópia/portabilidade e eliminação diretamente no aplicativo. Na mesma tela é possível **baixar todos os dados em backup** e **apagar todos os dados deste aparelho** após confirmação; a exclusão não apaga backups ou arquivos já baixados/enviados. O mesmo aviso está em [`PRIVACIDADE.md`](PRIVACIDADE.md).
+
+Em **Configurações → Backup e restauração** é possível baixar/compartilhar um backup completo (arquivo JSON privado e não criptografado, com compras e gastos) e restaurá-lo depois — a restauração mostra um resumo e só substitui os dados atuais após confirmação. Não confunda com o arquivo `.mercado`, que leva só uma lista e pode ser compartilhado.
 
 ## Escopo atual
 
@@ -96,7 +100,9 @@ Etapa 5 (compartilhamento, PDF e Excel): na lista aberta, o botão “Compartilh
 
 Etapa 6 (PWA, offline, backup e publicação): o app é instalável na tela inicial (manifest + ícones próprios, botão de instalação quando o navegador oferece e instruções para Android/iOS em Configurações), funciona offline depois da primeira visita (service worker próprio com precache do app shell e aviso de nova versão com botão Atualizar — a sessão aberta nunca é quebrada) e tem backup completo/restauração em Configurações (JSON versionado com todas as tabelas, validação completa, prévia com contagens e restauração transacional que preserva IDs; se falhar, os dados atuais ficam intactos). A publicação é pelo GitHub Pages a partir deste repositório (ver abaixo).
 
-Ainda fora do escopo: preços compartilhados entre usuários (Etapa 7, apenas desenhada) e qualquer login/backend. Não há dados de exemplo de listas, preços ou compras: os únicos registros iniciais são as categorias e os produtos comuns prontos, sem marca e sem preço, editáveis e excluíveis pelo usuário.
+Privacidade/LGPD: aviso completo em **Configurações → Privacidade e LGPD** e em [`PRIVACIDADE.md`](PRIVACIDADE.md), com baixar todos os dados em backup e apagar todos os dados do aparelho após confirmação, sem banner de cookies porque não há rastreamento nem cookies próprios.
+
+Ainda fora do escopo: preços compartilhados entre usuários (Etapa 7, apenas desenhada) e qualquer login/backend. Se essa fase um dia for aprovada, o aviso de privacidade e as escolhas da pessoa usuária precisam ser atualizados antes da ativação. Não há dados de exemplo de listas, preços ou compras: os únicos registros iniciais são as categorias e os produtos comuns prontos, sem marca e sem preço, editáveis e excluíveis pelo usuário.
 
 ## Publicar e instalar (GitHub Pages)
 

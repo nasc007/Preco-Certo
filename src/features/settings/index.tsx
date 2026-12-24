@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleHelp, Contrast, Download, HardDriveDownload, Moon, Share2, ShieldCheck, Smartphone, Sun, Upload, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleHelp, Contrast, Download, FileText, HardDriveDownload, Moon, Share2, ShieldCheck, Smartphone, Sun, Trash2, Upload, X } from 'lucide-react'
 import type { PageId } from '../../app/navigation'
 import GettingStartedGuide from '../guide/GettingStartedGuide'
 import PageHeader from '../../components/PageHeader'
@@ -22,7 +22,13 @@ import {
   promptInstall,
   subscribeInstallPrompt,
 } from '../../pwa/install-prompt'
-import { loadThemePreference, setThemePreference, type ThemePreference } from '../../pwa/theme'
+import {
+  loadThemePreference,
+  resetThemePreference,
+  setThemePreference,
+  type ThemePreference,
+} from '../../pwa/theme'
+import PrivacyNotice from './PrivacyNotice'
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; Icon: typeof Sun }[] = [
   { value: 'light', label: 'Claro', Icon: Sun },
@@ -45,6 +51,8 @@ interface SettingsPageProps {
 
 function SettingsPage({ onNavigate }: SettingsPageProps) {
   const [showGuide, setShowGuide] = useState(false)
+  const [showPrivacy, setShowPrivacy] = useState(false)
+  const [confirmErase, setConfirmErase] = useState(false)
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(
     null,
   )
@@ -162,6 +170,43 @@ function SettingsPage({ onNavigate }: SettingsPageProps) {
     }
   }
 
+  async function handleEraseAllData() {
+    setBusy(true)
+    setNotice(null)
+    try {
+      await backupService.eraseAllData()
+
+      // Preferências simples também são dados locais: tema, dicas e avisos
+      // dispensados voltam ao padrão. Só removemos chaves do Preço Certo.
+      try {
+        const keys = Array.from({ length: window.localStorage.length }, (_, index) =>
+          window.localStorage.key(index),
+        ).filter((key): key is string => key?.startsWith('preco-certo:') ?? false)
+        for (const key of keys) window.localStorage.removeItem(key)
+      } catch {
+        // Se o navegador bloquear o acesso, os registros já foram apagados;
+        // as preferências podem ser removidas limpando os dados do site.
+      }
+
+      resetThemePreference()
+      setThemePreferenceState('auto')
+      setHintDismissed(false)
+      setPendingRestore(null)
+      setConfirmErase(false)
+      setNotice({
+        kind: 'success',
+        text: 'Todos os dados deste aparelho foram apagados. Backups ou arquivos que você já baixou ou enviou continuam onde foram guardados.',
+      })
+    } catch {
+      setNotice({
+        kind: 'error',
+        text: 'Não foi possível apagar os dados. Nada foi confirmado como apagado; tente de novo.',
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleInstall() {
     const accepted = await promptInstall()
     if (accepted) {
@@ -245,16 +290,87 @@ function SettingsPage({ onNavigate }: SettingsPageProps) {
         <span className="settings-icon">
           <ShieldCheck size={21} aria-hidden="true" />
         </span>
-        <div className="max-w-2xl">
-          <p className="section-kicker">PRIVACIDADE E DADOS</p>
+        <div className="max-w-2xl flex-1">
+          <p className="section-kicker">PRIVACIDADE E LGPD</p>
           <h2 className="mt-2 text-lg font-extrabold tracking-[-0.035em] text-ink">
             Seus dados ficam neste dispositivo
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">
             Produtos, listas, preços anotados e compras são salvos neste aparelho, no navegador.
-            Não há conta, servidor externo ou sincronização entre dispositivos — por isso o
-            backup abaixo é a sua cópia de segurança.
+            Não há conta, servidor do aplicativo, anúncios, rastreamento ou sincronização entre
+            dispositivos. Nada sai daqui automaticamente: compartilhar ou baixar um arquivo é
+            sempre uma escolha sua.
           </p>
+          <div className="settings-actions">
+            <button
+              type="button"
+              className="primary-button"
+              aria-expanded={showPrivacy}
+              onClick={() => setShowPrivacy((current) => !current)}
+            >
+              <FileText size={16} aria-hidden="true" />
+              {showPrivacy ? 'Ocultar aviso de privacidade' : 'Ler privacidade e LGPD'}
+              {showPrivacy ? (
+                <ChevronUp size={16} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={16} aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={handleDownloadBackup}
+            >
+              <Download size={16} aria-hidden="true" /> Baixar meus dados (backup)
+            </button>
+            <button
+              type="button"
+              className="danger-button"
+              disabled={busy}
+              aria-expanded={confirmErase}
+              onClick={() => setConfirmErase((current) => !current)}
+            >
+              <Trash2 size={16} aria-hidden="true" /> Apagar todos os dados deste aparelho
+            </button>
+          </div>
+
+          {showPrivacy && <PrivacyNotice />}
+
+          {confirmErase && (
+            <div className="erase-preview" role="alert">
+              <h3 className="text-sm font-extrabold text-ink">
+                Apagar todos os dados deste aparelho?
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-muted">
+                Serão apagados produtos, categorias, supermercados, listas, preços anotados,
+                compras, gastos e preferências guardados aqui. O aplicativo ficará vazio, sem as
+                categorias e os produtos prontos. Essa ação não pode ser desfeita.
+              </p>
+              <p className="mt-2 text-xs font-bold leading-5 text-[var(--pc-a34130)]">
+                Se quiser guardar uma cópia, baixe o backup antes. Arquivos já baixados ou enviados
+                não serão apagados por esta ação.
+              </p>
+              <div className="settings-actions">
+                <button
+                  type="button"
+                  className="danger-button"
+                  disabled={busy}
+                  onClick={handleEraseAllData}
+                >
+                  <Trash2 size={16} aria-hidden="true" /> Sim, apagar tudo
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => setConfirmErase(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

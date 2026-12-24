@@ -151,6 +151,30 @@ describe('backup completo e restauração (Etapa 6)', () => {
     expect(() => parseBackup(duplicated)).toThrow(/repetido/)
   })
 
+  it('apaga todos os dados locais sem trazer categorias e produtos prontos de volta', async () => {
+    await seed()
+    expect(await database.products.count()).toBeGreaterThan(1)
+    expect(await database.purchases.count()).toBe(1)
+
+    await backup.eraseAllData()
+
+    for (const table of BACKUP_TABLES) {
+      expect(await database[table].count()).toBe(0)
+    }
+    expect(await database.appMeta.count()).toBe(2)
+
+    const name = database.name
+    database.close()
+    const reopened = new PriceCertoDatabase(name)
+    try {
+      expect(await reopened.categories.count()).toBe(0)
+      expect(await reopened.products.count()).toBe(0)
+      expect(await reopened.purchases.count()).toBe(0)
+    } finally {
+      await reopened.delete()
+    }
+  })
+
   it('falha durante a restauração mantém os dados atuais intactos', async () => {
     const { product } = await seed()
     const exported = await backup.exportBackup()

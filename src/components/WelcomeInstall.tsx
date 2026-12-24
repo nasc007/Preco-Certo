@@ -109,7 +109,8 @@ function WelcomeInstall() {
               Suas listas, preços e compras ficam salvos <strong>neste aparelho</strong>, sem
               conta e sem servidor. Usando sempre pelo ícone, você não corre o risco de abrir em
               outro navegador e achar que perdeu suas listas. Depois de instalado, funciona até{' '}
-              <strong>sem internet</strong>.
+              <strong>sem internet</strong>. O aviso completo está em{' '}
+              <strong>Configurações → Privacidade e LGPD</strong>.
             </p>
             <ol className="welcome-steps">
               {PLATFORM_STEPS[platform].map((step) => (

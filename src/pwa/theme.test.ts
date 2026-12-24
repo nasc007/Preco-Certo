@@ -3,6 +3,7 @@ import {
   THEME_PREFERENCE_KEY,
   loadThemePreference,
   parseThemePreference,
+  resetThemePreference,
   resolveTheme,
   saveThemePreference,
 } from './theme'
@@ -13,6 +14,9 @@ function memoryStorage(initial: Record<string, string> = {}) {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => {
       data.set(key, value)
+    },
+    removeItem: (key: string) => {
+      data.delete(key)
     },
     data,
   }
@@ -46,6 +50,13 @@ describe('preferência salva', () => {
     expect(loadThemePreference(storage)).toBe('dark')
     saveThemePreference('light', storage)
     expect(loadThemePreference(storage)).toBe('light')
+  })
+
+  it('apagar os dados remove a preferência e volta ao automático', () => {
+    const storage = memoryStorage({ [THEME_PREFERENCE_KEY]: 'dark' })
+    resetThemePreference(storage)
+    expect(storage.data.has(THEME_PREFERENCE_KEY)).toBe(false)
+    expect(loadThemePreference(storage)).toBe('auto')
   })
 
   it('armazenamento bloqueado não quebra: cai para automático', () => {

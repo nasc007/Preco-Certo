@@ -155,6 +155,17 @@ A economia potencial deve ser calculada somente sobre os mesmos itens com preço
 - Atualizar `lastFullBackupAt` apenas após gerar com sucesso um backup completo. Exportar PDF, XLSX ou uma lista `.mercado` não conta como backup integral. A aplicação só pode registrar a geração/download iniciado, não confirmar que o arquivo foi guardado em local seguro.
 - Não armazenar credenciais. Os arquivos exportados não são criptografados na primeira versão e podem conter dados pessoais/domésticos; alertar antes do compartilhamento. A privacidade depende também da segurança do dispositivo e do perfil do navegador.
 
+### Privacidade e LGPD na v1
+
+- A v1 não possui conta, login, servidor do aplicativo, anúncios, analytics, rastreamento ou cookies próprios; portanto, não exibe banner de cookies. Não adicionar ferramenta de medição, publicidade ou chamada externa sem revisar o aviso de privacidade e obter aprovação do dono do projeto.
+- Registros de catálogo, listas, preços, compras e gastos ficam no IndexedDB; preferências simples (tema, dicas e avisos dispensados) ficam no armazenamento local do navegador. O desenvolvedor não recebe esses dados e não consegue acessá-los ou apagá-los remotamente.
+- Dados só saem do aparelho por ação explícita da pessoa usuária: backup completo, arquivo `.mercado`, PDF, Excel, texto ou compartilhamento com aplicativo escolhido por ela. O backup completo não é criptografado e deve ser tratado como arquivo privado.
+- A hospedagem no GitHub Pages pode registrar tecnicamente o IP da visita por segurança ao abrir/atualizar a página. O aviso deve distinguir esse registro da hospedagem dos dados locais do aplicativo, que não são enviados ao GitHub.
+- O service worker guarda apenas arquivos do aplicativo para uso offline; não deve guardar listas, compras ou outros registros do IndexedDB no cache HTTP.
+- **Configurações → Privacidade e LGPD** apresenta o aviso completo e os controles locais de direitos: baixar todos os dados em backup e apagar todos os dados do aparelho após confirmação. A exclusão limpa as tabelas e preferências locais do Preço Certo, preserva apenas as marcas internas que impedem o retorno automático dos seeds e não apaga arquivos já baixados ou enviados.
+- O texto público equivalente fica em `PRIVACIDADE.md`, com data de atualização e canal de contato do projeto. O canal atual é público (issues do GitHub), então o aviso deve orientar a nunca publicar backup ou informação pessoal nele.
+- Conta, servidor, sincronização ou preços compartilhados (Etapa 7) exigem atualização prévia do aviso, definição de finalidades/bases legais, retenção, compartilhamentos, segurança, canal do encarregado/responsável e escolhas da pessoa usuária antes da ativação.
+
 ## 6. Backup e restauração
 
 Backup completo em JSON versionado, contendo versão do formato, data de exportação e registros de todas as tabelas necessárias para restaurar o estado local. É distinto do `.mercado`, que transporta uma lista, e dos relatórios PDF/XLSX, que não podem restaurar o banco.

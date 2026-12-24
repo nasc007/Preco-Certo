@@ -34,6 +34,7 @@ export function parseThemePreference(value: string | null | undefined): ThemePre
 interface KeyValueStorage {
   getItem: (key: string) => string | null
   setItem: (key: string, value: string) => void
+  removeItem?: (key: string) => void
 }
 
 function defaultStorage(): KeyValueStorage | null {
@@ -109,4 +110,17 @@ export function setThemePreference(preference: ThemePreference): ResolvedTheme {
   currentPreference = preference
   saveThemePreference(preference)
   return applyTheme(preference)
+}
+
+/** Remove a preferência salva e volta ao padrão Automático. */
+export function resetThemePreference(
+  storage: KeyValueStorage | null = defaultStorage(),
+): ResolvedTheme {
+  currentPreference = 'auto'
+  try {
+    storage?.removeItem?.(THEME_PREFERENCE_KEY)
+  } catch {
+    // Armazenamento bloqueado: o padrão vale nesta sessão.
+  }
+  return applyTheme('auto')
 }

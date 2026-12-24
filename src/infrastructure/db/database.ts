@@ -1,6 +1,15 @@
 import Dexie, { type Table } from 'dexie'
-import { seedDefaultCategories, type AppMetaRecord } from './default-categories'
-import { seedDefaultProducts } from './default-products'
+import {
+  DEFAULT_CATEGORIES_SEED_KEY,
+  DEFAULT_CATEGORIES_SEED_VERSION,
+  seedDefaultCategories,
+  type AppMetaRecord,
+} from './default-categories'
+import {
+  DEFAULT_PRODUCTS_SEED_KEY,
+  DEFAULT_PRODUCTS_SEED_VERSION,
+  seedDefaultProducts,
+} from './default-products'
 import type {
   Category,
   Product,
@@ -114,6 +123,48 @@ export class PriceCertoDatabase extends Dexie {
           transaction.table('appMeta'),
         )
       })()
+    })
+  }
+
+  /**
+   * Apaga todos os registros locais em uma única transação.
+   *
+   * As marcas de seed são recriadas para que categorias e produtos prontos
+   * não voltem sozinhos depois da exclusão: o aplicativo fica vazio, como a
+   * pessoa pediu. Arquivos de backup/exportação fora do banco não são
+   * afetados.
+   */
+  async eraseAllData(now = new Date()): Promise<void> {
+    const tables = [
+      this.products,
+      this.productPresentations,
+      this.categories,
+      this.stores,
+      this.shoppingLists,
+      this.shoppingListItems,
+      this.priceObservations,
+      this.purchases,
+      this.purchaseItems,
+      this.appMeta,
+    ]
+    const updatedAt = now.toISOString()
+
+    await this.transaction('rw', tables, async () => {
+      for (const table of tables) {
+        await table.clear()
+      }
+      await this.appMeta.bulkPut([
+        {
+          key: DEFAULT_CATEGORIES_SEED_KEY,
+          value: String(DEFAULT_CATEGORIES_SEED_VERSION),
+          updatedAt,
+        },
+        {
+          key: DEFAULT_PRODUCTS_SEED_KEY,
+          value: String(DEFAULT_PRODUCTS_SEED_VERSION),
+          updatedAt,
+        },
+      ])
     })
   }
 }

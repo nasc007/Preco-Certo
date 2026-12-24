@@ -222,4 +222,9 @@ export class BackupService {
     })
     return summarizeBackup(validated)
   }
+
+  /** Apaga todos os registros guardados neste aparelho/navegador. */
+  eraseAllData(): Promise<void> {
+    return this.db.eraseAllData()
+  }
 }

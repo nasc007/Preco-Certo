@@ -2494,6 +2494,84 @@ a:focus-visible {
   line-height: 1.5;
 }
 
+.danger-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid var(--pc-d8b4a6);
+  border-radius: 12px;
+  background: var(--pc-fff8f5);
+  padding: 0.65rem 0.9rem;
+  color: var(--pc-a34130);
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.danger-button:hover:not(:disabled) {
+  border-color: var(--pc-a34130);
+  background: var(--pc-f9e8e4);
+}
+
+.danger-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.privacy-notice {
+  margin-top: 1rem;
+  border-top: 1px solid var(--pc-e8ebe4);
+  padding-top: 1rem;
+  color: var(--pc-46564c);
+  font-size: 0.86rem;
+  line-height: 1.65;
+}
+
+.privacy-notice .privacy-updated {
+  color: var(--pc-77827a);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.privacy-notice h3 {
+  margin-top: 1.15rem;
+  color: var(--pc-1c2a23);
+  font-size: 0.95rem;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.privacy-notice p,
+.privacy-notice ul {
+  margin-top: 0.45rem;
+}
+
+.privacy-notice ul {
+  padding-left: 1.15rem;
+  list-style: disc;
+}
+
+.privacy-notice li + li {
+  margin-top: 0.25rem;
+}
+
+.privacy-notice a {
+  color: var(--pc-174438);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.erase-preview {
+  margin-top: 1rem;
+  border: 1px solid var(--pc-d8b4a6);
+  border-radius: 16px;
+  background: var(--pc-fff8f5);
+  padding: 1rem;
+}
+
 .install-hint {
   position: relative;
   margin-top: 1rem;
