@@ -437,7 +437,7 @@ function PurchaseFlow({
               Carregando itens da lista...
             </p>
           ) : rows.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-[#dfe5da] p-4 text-xs leading-5 text-muted">
+            <p className="rounded-2xl border border-dashed border-[var(--pc-dfe5da)] p-4 text-xs leading-5 text-muted">
               Nenhum item ainda. Selecione uma lista de origem ou use “Adicionar item” para uma
               compra avulsa.
             </p>

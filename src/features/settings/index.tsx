@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleHelp, Download, HardDriveDownload, Share2, ShieldCheck, Smartphone, Upload, X } from 'lucide-react'
+import { CircleHelp, Contrast, Download, HardDriveDownload, Moon, Share2, ShieldCheck, Smartphone, Sun, Upload, X } from 'lucide-react'
 import type { PageId } from '../../app/navigation'
 import GettingStartedGuide from '../guide/GettingStartedGuide'
 import PageHeader from '../../components/PageHeader'
@@ -22,6 +22,13 @@ import {
   promptInstall,
   subscribeInstallPrompt,
 } from '../../pwa/install-prompt'
+import { loadThemePreference, setThemePreference, type ThemePreference } from '../../pwa/theme'
+
+const THEME_OPTIONS: { value: ThemePreference; label: string; Icon: typeof Sun }[] = [
+  { value: 'light', label: 'Claro', Icon: Sun },
+  { value: 'dark', label: 'Escuro', Icon: Moon },
+  { value: 'auto', label: 'Automático', Icon: Contrast },
+]
 
 const INSTALL_HINT_DISMISSED_KEY = 'preco-certo:install-hint-dismissed'
 
@@ -47,6 +54,9 @@ function SettingsPage({ onNavigate }: SettingsPageProps) {
     summary: BackupSummary
     fileName: string
   } | null>(null)
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() =>
+    loadThemePreference(),
+  )
   const [installAvailable, setInstallAvailable] = useState(canInstall())
   const [installed, setInstalled] = useState(isInstalledApp())
   const [hintDismissed, setHintDismissed] = useState(
@@ -177,7 +187,40 @@ function SettingsPage({ onNavigate }: SettingsPageProps) {
         </div>
       )}
 
+
       <section className="settings-card">
+        <span className="settings-icon">
+          <Moon size={21} aria-hidden="true" />
+        </span>
+        <div className="max-w-2xl flex-1">
+          <p className="section-kicker">APARÊNCIA</p>
+          <h2 className="mt-2 text-lg font-extrabold tracking-[-0.035em] text-ink">
+            Tema do aplicativo
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Escolha o tema claro ou escuro, ou deixe no automático para seguir o tema do seu
+            aparelho. A escolha fica salva neste aparelho.
+          </p>
+          <div className="theme-options" role="group" aria-label="Tema do aplicativo">
+            {THEME_OPTIONS.map(({ value, label, Icon }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={themePreference === value}
+                className={themePreference === value ? 'theme-option-active' : undefined}
+                onClick={() => {
+                  setThemePreference(value)
+                  setThemePreferenceState(value)
+                }}
+              >
+                <Icon size={16} aria-hidden="true" /> {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card mt-4">
         <span className="settings-icon">
           <CircleHelp size={21} aria-hidden="true" />
         </span>
@@ -287,7 +330,7 @@ function SettingsPage({ onNavigate }: SettingsPageProps) {
                   ),
                 )}
               </ul>
-              <p className="mt-2 text-xs font-bold leading-5 text-[#9a4635]">
+              <p className="mt-2 text-xs font-bold leading-5 text-[var(--pc-a34130)]">
                 Atenção: restaurar substitui todos os dados atuais pelos do backup. Se quiser
                 guardar o estado de agora, baixe um backup antes.
               </p>

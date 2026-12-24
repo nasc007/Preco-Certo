@@ -53,7 +53,7 @@ function AppShell({ activePage, onNavigate, children }: AppShellProps) {
           })}
         </nav>
 
-        <div className="rounded-2xl bg-[#f3f6ed] p-4">
+        <div className="rounded-2xl bg-[var(--pc-f3f6ed)] p-4">
           <div className="flex items-center gap-2 text-xs font-bold text-ink">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-leaf">
               <ShoppingBasket size={17} aria-hidden="true" />

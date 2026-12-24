@@ -158,7 +158,7 @@ function DashboardPage({ onNavigate }: DashboardPageProps) {
           <button
             type="button"
             onClick={() => onNavigate(hasPurchases ? 'history' : 'lists')}
-            className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-lime px-4 py-2.5 text-sm font-extrabold text-ink transition hover:bg-[#e2f887] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-lime px-4 py-2.5 text-sm font-extrabold text-[#1c2a23] transition hover:bg-[#e2f887] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             {hasPurchases ? 'Ver histórico de compras' : 'Ver minhas listas'}
             <ArrowUpRight size={16} aria-hidden="true" />

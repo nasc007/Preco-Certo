@@ -4,6 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#174438" />
+    <script>
+      // Aplica o tema salvo antes da primeira pintura, para não piscar tela
+      // clara ao abrir no modo escuro. Mesma regra de src/pwa/theme.ts:
+      // preferência salva em "preco-certo:theme" (light/dark/auto, padrão
+      // automático seguindo o aparelho).
+      try {
+        var preference = window.localStorage.getItem('preco-certo:theme')
+        var dark =
+          preference === 'dark' ||
+          (preference !== 'light' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        document.documentElement.style.backgroundColor = dark ? '#0f1512' : '#f6f7f2'
+        document
+          .querySelector('meta[name="theme-color"]')
+          .setAttribute('content', dark ? '#0f1512' : '#174438')
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light'
+      }
+    </script>
     <meta
       name="description"
       content="Organize suas listas, acompanhe gastos e compare preços com o Preço Certo."
