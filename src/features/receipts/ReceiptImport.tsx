@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Camera,
   ExternalLink,
+  FileUp,
   ImagePlus,
   Plus,
   QrCode,
@@ -116,6 +117,7 @@ function ReceiptImport({
   const galleryInputRef = useRef<HTMLInputElement>(null)
   const qrCameraInputRef = useRef<HTMLInputElement>(null)
   const qrGalleryInputRef = useRef<HTMLInputElement>(null)
+  const xmlInputRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraSessionRef = useRef<QrCameraSession | null>(null)
 
@@ -344,6 +346,41 @@ function ReceiptImport({
     applyReceipt(receipt, 'Lançada pelo QR code da NFC-e (conteúdo da consulta à SEFAZ).')
   }
 
+  /**
+   * Importa o arquivo XML da NFC-e baixado da consulta oficial da
+   * SEFAZ (ou .txt/.html salvos da página). O arquivo é lido só neste
+   * aparelho; o app não baixa nada sozinho da SEFAZ.
+   */
+  const readXmlFile = async (xmlFile: File | null) => {
+    if (!xmlFile) return
+    setError('')
+    if (xmlFile.size > 5 * 1024 * 1024) {
+      setError(
+        'Esse arquivo é grande demais para ser o XML de uma nota (mais de 5 MB). Confira se escolheu o arquivo certo.',
+      )
+      return
+    }
+    setProcessing(true)
+    try {
+      const content = await xmlFile.text()
+      const receipt = parseNfceConsultaContent(content)
+      if (receipt.items.length === 0) {
+        setError(
+          'Esse arquivo não parece ser o XML de uma NFC-e: não encontrei os itens da nota nele. Baixe o XML na consulta oficial da SEFAZ (opção de download do XML da nota, quando o estado oferece) e importe o arquivo .xml salvo no celular.',
+        )
+        return
+      }
+      if (!receipt.nfceKey && qrInfo) receipt.nfceKey = qrInfo.key
+      applyReceipt(receipt, 'Lançada do arquivo XML da NFC-e.')
+    } catch {
+      setError(
+        'Não consegui ler esse arquivo. Confira se é o .xml da nota baixado da consulta oficial da SEFAZ e tente de novo.',
+      )
+    } finally {
+      setProcessing(false)
+    }
+  }
+
   const updateRow = (key: string, patch: Partial<ReceiptRow>) => {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   }
@@ -489,7 +526,7 @@ function ReceiptImport({
   return (
     <Modal
       title="Lançar da nota fiscal"
-      description="Pelo QR code da nota é o caminho mais confiável. Nada é salvo antes de você conferir e confirmar."
+      description="Importe o XML da nota, use o QR code ou a foto do cupom. Nada é salvo antes de você conferir e confirmar."
       onClose={onClose}
       width="large"
     >
@@ -501,10 +538,53 @@ function ReceiptImport({
 
       {!parsed && (
         <div className="receipt-step">
-          {/* --- QR code da NFC-e (caminho principal) --- */}
+          {/* --- XML da nota (arquivo baixado da SEFAZ) --- */}
           <div className="receipt-qr">
             <h3 className="receipt-section-title">
-              <QrCode size={17} aria-hidden="true" /> QR code da nota (recomendado)
+              <FileUp size={17} aria-hidden="true" /> XML da nota (recomendado)
+            </h3>
+            <p className="receipt-hint">
+              Se você já tem o arquivo XML da nota no celular, importe aqui: mercado,
+              itens, preços e total vêm exatos, sem depender de ler foto nem QR code. O
+              arquivo é lido só neste aparelho.
+            </p>
+            <p className="receipt-hint">
+              <strong>Onde baixar:</strong> abra a consulta oficial da SEFAZ pelo QR
+              code ou pela chave da nota (abaixo) e, na página da nota, use a opção de
+              download do XML quando o seu estado oferecer; salve o arquivo no celular
+              e volte aqui para importar. O app não baixa sozinho da SEFAZ — o
+              navegador não deixa outro site ler a página dela, e não há servidor por
+              trás do Preço Certo. Quem baixa é você, na página oficial; o app só lê o
+              arquivo já salvo.
+            </p>
+            <input
+              ref={xmlInputRef}
+              type="file"
+              accept=".xml,.txt,.html,.htm,application/xml,text/xml,text/plain,text/html"
+              className="receipt-file-input"
+              aria-label="Escolher arquivo XML da nota fiscal"
+              onChange={(event) => {
+                void readXmlFile(event.target.files?.[0] ?? null)
+                event.target.value = ''
+              }}
+            />
+            <div className="receipt-actions">
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => xmlInputRef.current?.click()}
+                disabled={processing}
+              >
+                <FileUp size={17} aria-hidden="true" />
+                {processing ? 'Lendo arquivo…' : 'Importar XML da nota'}
+              </button>
+            </div>
+          </div>
+
+          {/* --- QR code da NFC-e --- */}
+          <div className="receipt-qr">
+            <h3 className="receipt-section-title">
+              <QrCode size={17} aria-hidden="true" /> QR code da nota
             </h3>
             <p className="receipt-hint">
               Aponte para o quadradinho do QR code no fim do cupom. Ele identifica a nota
@@ -536,14 +616,20 @@ function ReceiptImport({
             />
             {scanning ? (
               <>
-                <video
-                  ref={videoRef}
-                  className="receipt-photo"
-                  aria-label="Câmera escaneando o QR code da nota"
-                  muted
-                />
+                <div className="receipt-scan-frame">
+                  <video
+                    ref={videoRef}
+                    className="receipt-photo receipt-scan-video"
+                    aria-label="Câmera escaneando o QR code da nota"
+                    muted
+                  />
+                  <div className="receipt-scan-guide" aria-hidden="true" />
+                </div>
                 <p className="receipt-hint" role="status">
-                  Apontando a câmera… enquadre o QR code do cupom.
+                  Deixe o QR code inteiro dentro do quadro, a uns 15–25 cm da câmera,
+                  com boa luz e sem sombra. Aproxime devagar até focar e segure firme
+                  por alguns segundos — QR de cupom é pequeno e a câmera precisa de um
+                  instante para focar.
                 </p>
                 <div className="receipt-actions">
                   <button type="button" className="secondary-button" onClick={stopScanning}>
@@ -650,7 +736,7 @@ function ReceiptImport({
                     trava de segurança dela), então os itens não vieram automaticamente.
                     Faça assim: toque em “Abrir consulta oficial”, espere a nota abrir,
                     selecione tudo na página (toque e segure → Selecionar tudo → Copiar),
-                    volte aqui e cole no campo abaixo.
+                    volte aqui e cole no campo abaixo. Se a página oferecer baixar o XML da nota, melhor ainda: baixe o arquivo e use “Importar XML da nota”, no topo desta tela.
                   </InlineNotice>
                 )}
                 <FormField

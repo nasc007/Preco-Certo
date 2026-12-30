@@ -3115,3 +3115,27 @@ a:focus-visible {
   min-height: 96px;
   resize: vertical;
 }
+
+/* Quadro-guia do escaneamento do QR code ao vivo */
+.receipt-scan-frame {
+  position: relative;
+}
+
+.receipt-scan-video {
+  display: block;
+  object-fit: cover;
+}
+
+.receipt-scan-guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(62%, 280px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 3px solid #ffffff;
+  outline: 2px solid rgb(32 89 71 / 0.85);
+  border-radius: 18px;
+  box-shadow: 0 0 0 999px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}

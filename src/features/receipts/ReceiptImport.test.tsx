@@ -321,3 +321,125 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
     expect(await screen.findByText(/Esta nota já foi lançada/)).toBeTruthy()
   })
 })
+
+const FICTIONAL_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe>
+<infNFe Id="NFe${FICTIONAL_KEY}" versao="4.00">
+<ide><dhEmi>2027-01-10T18:30:05-03:00</dhEmi></ide>
+<emit><xNome>MERCADO EXEMPLO HIPERMERCADO S/A</xNome></emit>
+<det nItem="1"><prod><cEAN>7890000000001</cEAN><xProd>ARROZ BRANCO TIPO1 5kg</xProd>
+<qCom>1.0000</qCom><uCom>UN</uCom><vUnCom>24.9900</vUnCom><vProd>24.99</vProd></prod></det>
+<det nItem="2"><prod><cEAN>SEM GTIN</cEAN><xProd>BANANA PRATA</xProd>
+<qCom>1.2500</qCom><uCom>KG</uCom><vUnCom>6.4900</vUnCom><vProd>8.11</vProd></prod></det>
+<total><ICMSTot><vDesc>0.40</vDesc><vNF>32.70</vNF></ICMSTot></total>
+<pag><detPag><tPag>04</tPag><vPag>32.70</vPag></detPag></pag>
+</infNFe></NFe></nfeProc>`
+
+describe('ReceiptImport (XML da nota)', () => {
+  beforeEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    createStore.mockResolvedValue({ id: 'store-new', name: 'MERCADO EXEMPLO HIPERMERCADO' })
+    createProduct.mockResolvedValue({
+      id: 'arroz',
+      name: 'ARROZ BRANCO TIPO1 5kg',
+      presentations: [{ id: 'arroz-5kg' }],
+    })
+    finalize.mockResolvedValue({
+      purchase: { id: 'purchase-1', totalCents: 3270, storeNameSnapshot: 'Mercado Exemplo' },
+      items: [],
+      recordedPriceObservationCount: 2,
+    })
+    URL.createObjectURL = vi.fn(() => 'blob:foto')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('importa o arquivo XML, mostra prévia e confirma com a chave guardada', async () => {
+    const onSaved = vi.fn()
+    render(
+      <ReceiptImport
+        products={[banana]}
+        stores={stores}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: /Importar XML da nota/ })).toBeTruthy()
+    expect(screen.getByText(/O app não baixa sozinho da SEFAZ/)).toBeTruthy()
+    const input = screen.getByLabelText('Escolher arquivo XML da nota fiscal')
+    expect(input.getAttribute('accept')).toContain('.xml')
+
+    fireEvent.change(input, {
+      target: {
+        files: [new File([FICTIONAL_XML], 'nota.xml', { type: 'application/xml' })],
+      },
+    })
+
+    expect(await screen.findByDisplayValue(/MERCADO EXEMPLO/)).toBeTruthy()
+    expect(screen.getByDisplayValue('ARROZ BRANCO TIPO1 5kg')).toBeTruthy()
+    expect(screen.getByDisplayValue('BANANA PRATA')).toBeTruthy()
+    expect(screen.getByText(/soma dos itens bate com o total da nota/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar compra/ }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const draft = finalize.mock.calls[0][0]
+    expect(draft.nfceKey).toBe(FICTIONAL_KEY)
+    expect(draft.discountCents).toBe(40)
+    expect(draft.paymentMethod).toBe('Cartão de débito')
+    expect(draft.items).toHaveLength(2)
+    expect(draft.notes).toMatch(/arquivo XML/)
+  })
+
+  it('arquivo que não é NFC-e é recusado com explicação e nada é salvo', async () => {
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Escolher arquivo XML da nota fiscal'), {
+      target: {
+        files: [
+          new File(['<outraCoisa><valor>10</valor></outraCoisa>'], 'arquivo.xml', {
+            type: 'application/xml',
+          }),
+        ],
+      },
+    })
+    expect(await screen.findByText(/não parece ser o XML de uma NFC-e/)).toBeTruthy()
+    expect(finalize).not.toHaveBeenCalled()
+  })
+
+  it('XML de nota já lançada avisa duplicidade pela chave na prévia', async () => {
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[
+          {
+            purchase: {
+              id: 'p1',
+              storeNameSnapshot: 'Mercado Exemplo',
+              nfceKey: FICTIONAL_KEY,
+            },
+            items: [],
+          } as never,
+        ]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Escolher arquivo XML da nota fiscal'), {
+      target: {
+        files: [new File([FICTIONAL_XML], 'nota.xml', { type: 'application/xml' })],
+      },
+    })
+    expect(await screen.findByText(/já foi lançada em Mercado Exemplo/)).toBeTruthy()
+    expect(finalize).not.toHaveBeenCalled()
+  })
+})
