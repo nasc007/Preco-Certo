@@ -3143,7 +3143,21 @@ a:focus-visible {
 
 .receipt-scan-video {
   display: block;
-  object-fit: cover;
+  /* Sem recorte nem ampliação: object-fit: cover num quadro alto
+     recortava o stream paisagem e ampliava o recorte (borrão, mesmo
+     com a lente certa). contain mostra o quadro inteiro, na
+     proporção real do stream, sem zoom digital na exibição. */
+  object-fit: contain;
+  aspect-ratio: 3 / 4;
+  max-height: 62dvh;
+  background: #000000;
+}
+
+.receipt-diagnostic-text {
+  width: 100%;
+  margin-top: 0.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
 }
 
 .receipt-scan-guide {

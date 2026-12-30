@@ -291,7 +291,19 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
       get activeCamera() {
         return active
       },
-      activeSettings: { width: 1920, height: 1080, zoom: 2 },
+      activeSettings: { width: 960, height: 1280, zoom: 1 },
+      diagnostics: () => ({
+        cameras,
+        activeCamera: active,
+        activeSettings: { width: 960, height: 1280, zoom: 1, focusMode: 'continuous' },
+        capabilities: {
+          focusMode: ['continuous', 'manual'],
+          zoom: { min: 1, max: 10 },
+          width: { min: 320, max: 1920 },
+          height: { min: 240, max: 1440 },
+        },
+        appliedTuning: ['foco contínuo', 'ponto de foco central'],
+      }),
       switchCamera,
     }))
     render(
@@ -316,10 +328,28 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Escanear QR code/ }))
     expect(
-      await screen.findByText(/Câmera em uso: Back Main Camera \(1920×1080 · zoom 2,0x\)/),
+      await screen.findByText(/Câmera em uso: Back Main Camera \(960×1280\)/),
     ).toBeTruthy()
     // Diagnóstico de versão antiga em cache, visível no scanner.
     expect(screen.getByText(/Versão do app:/)).toBeTruthy()
+    // Copiar diagnóstico: texto sem dados pessoais, com câmeras e
+    // câmera real em uso, para colar na conversa.
+    const writeText = vi.fn(async (_text: string) => undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Copiar diagnóstico/ }))
+    expect(await screen.findByText(/Diagnóstico copiado — cole/)).toBeTruthy()
+    const copied = writeText.mock.calls[0][0] as string
+    expect(copied).toContain('Versão do app:')
+    expect(copied).toContain('- Back Main Camera [principa…]')
+    expect(copied).toContain('- Back Ultra Wide Camera [ultra…]')
+    expect(copied).toContain('Câmera em uso: Back Main Camera')
+    expect(copied).toContain('Resolução real: 960×1280')
+    expect(copied).toContain('Zoom atual: 1x')
+    expect(copied).toContain('Ajustes aplicados: foco contínuo, ponto de foco central')
+
     fireEvent.click(screen.getByRole('button', { name: /Trocar câmera/ }))
     expect(await screen.findByText(/Câmera em uso: Back Ultra Wide Camera/)).toBeTruthy()
     expect(switchCamera).toHaveBeenCalledTimes(1)

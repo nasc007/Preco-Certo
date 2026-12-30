@@ -233,6 +233,26 @@ export async function decodeQrFromPhoto(file: File): Promise<string | undefined>
   }
 }
 
+export interface QrCameraDiagnostics {
+  cameras: QrCameraOption[]
+  activeCamera: QrCameraOption | undefined
+  activeSettings: {
+    width?: number
+    height?: number
+    zoom?: number
+    focusMode?: string
+    facingMode?: string
+  }
+  capabilities: {
+    focusMode?: string[]
+    zoom?: { min?: number; max?: number }
+    width?: { min?: number; max?: number }
+    height?: { min?: number; max?: number }
+  }
+  /** Ajustes realmente aplicados e aceitos pelo aparelho. */
+  appliedTuning: string[]
+}
+
 export interface QrCameraSession {
   stop: () => void
   /** Câmeras de vídeo disponíveis, da mais indicada para a menos. */
@@ -243,7 +263,9 @@ export interface QrCameraSession {
    * Diagnóstico da câmera em uso (resolução real e zoom aplicado),
    * para a tela mostrar e a pessoa confirmar o que abriu.
    */
-  activeSettings: { width?: number; height?: number; zoom?: number }
+  activeSettings: QrCameraDiagnostics['activeSettings']
+  /** Diagnóstico completo, sempre a partir do track ativo. */
+  diagnostics: () => QrCameraDiagnostics
   /**
    * Alterna para a próxima câmera e devolve a que entrou em uso.
    * Devolve undefined quando só há uma câmera.
@@ -252,28 +274,33 @@ export interface QrCameraSession {
 }
 
 const QR_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
-  // 1280×720 ideal, sem "exact" e sem forçar proporção: pedir
-  // 1920×1080 pode fazer o Chrome trocar para outra lente lógica ou
-  // recortar o quadro para atender o pedido, justamente saindo da
-  // câmera principal que foca de perto. 720p já dá pixels de sobra
-  // para o QR do cupom com o zoom/recorte central da decodificação,
-  // e "ideal" não falha em aparelho que não alcança.
-  width: { ideal: 1280 },
-  height: { ideal: 720 },
+  // Retrato moderado (960×1280 ideal, proporção 3:4), sem "exact":
+  // o celular é usado em pé para mirar o cupom e o site de teste que
+  // mostrou imagem nítida na "camera 0" entregava quadro em retrato.
+  // Pedir paisagem 1280×720/1920×1080 fazia o navegador recortar ou
+  // migrar de lente lógica, e exibir esse quadro paisagem num quadro
+  // alto com object-fit: cover ampliava o recorte (borrão). "ideal"
+  // não falha em aparelho que não alcança.
+  width: { ideal: 960 },
+  height: { ideal: 1280 },
+  aspectRatio: { ideal: 0.75 },
   frameRate: { ideal: 30 },
 }
 
 /**
  * Ajustes que ajudam QR pequeno de cupom, quando o aparelho expõe os
- * controles: foco contínuo com ponto de foco no centro do quadro
- * (onde fica o quadro guia) e zoom de ~2x (o QR ocupa mais pixels
- * sem precisar encostar o celular no papel, onde a lente não foca).
- * Cada ajuste é tentado isolado: um que o aparelho recuse não derruba
- * os outros nem o scanner.
+ * controles: foco contínuo com ponto de foco no centro do quadro.
+ * SEM zoom forçado: o zoom digital ~2x aplicado antes borrava a
+ * imagem exibida e podia travar o foco (relato real de 30/12/2026,
+ * QR dentro do quadro mas desfocado); se o stream já vier com zoom
+ * acima do mínimo, volta ao mínimo. O "zoom" útil fica no recorte
+ * central da decodificação, que não degrada a exibição. Cada ajuste
+ * é tentado isolado e só entra na lista se o aparelho aceitar.
  */
-async function applyCameraTuning(stream: MediaStream): Promise<void> {
+async function applyCameraTuning(stream: MediaStream): Promise<string[]> {
+  const applied: string[] = []
   const [track] = stream.getVideoTracks()
-  if (!track) return
+  if (!track) return applied
   const capabilities = track.getCapabilities?.() as
     | {
         focusMode?: string[]
@@ -281,40 +308,92 @@ async function applyCameraTuning(stream: MediaStream): Promise<void> {
         zoom?: { min?: number; max?: number }
       }
     | undefined
-  const advanced: MediaTrackConstraintSet[] = []
+  const settings = track.getSettings?.() as { zoom?: number } | undefined
+  const attempts: Array<{ label: string; constraint: MediaTrackConstraintSet }> = []
   if (capabilities?.focusMode?.includes('continuous')) {
-    advanced.push({ focusMode: 'continuous' } as MediaTrackConstraintSet)
+    attempts.push({
+      label: 'foco contínuo',
+      constraint: { focusMode: 'continuous' } as MediaTrackConstraintSet,
+    })
   }
   if (capabilities?.pointsOfInterest) {
-    advanced.push({
-      pointsOfInterest: [{ x: 0.5, y: 0.5 }],
-    } as MediaTrackConstraintSet)
+    attempts.push({
+      label: 'ponto de foco central',
+      constraint: {
+        pointsOfInterest: [{ x: 0.5, y: 0.5 }],
+      } as MediaTrackConstraintSet,
+    })
   }
-  const zoomMax = capabilities?.zoom?.max
-  if (zoomMax !== undefined && zoomMax >= 1.5) {
-    const zoomMin = capabilities?.zoom?.min ?? 1
-    advanced.push({
-      zoom: Math.min(Math.max(2, zoomMin), zoomMax),
-    } as MediaTrackConstraintSet)
+  const zoomMin = capabilities?.zoom?.min
+  if (zoomMin !== undefined && (settings?.zoom ?? zoomMin) > zoomMin) {
+    attempts.push({
+      label: `zoom no mínimo (${zoomMin}x)`,
+      constraint: { zoom: zoomMin } as MediaTrackConstraintSet,
+    })
   }
-  for (const constraint of advanced) {
+  for (const { label, constraint } of attempts) {
     try {
       await track.applyConstraints({ advanced: [constraint] })
+      applied.push(label)
     } catch {
       // Controle recusado pelo aparelho: segue sem ele.
     }
   }
+  return applied
 }
 
-function streamSettings(stream: MediaStream): QrCameraSession['activeSettings'] {
+function streamSettings(stream: MediaStream): QrCameraDiagnostics['activeSettings'] {
   const settings = stream.getVideoTracks()[0]?.getSettings?.() as
-    | { width?: number; height?: number; zoom?: number }
+    | {
+        width?: number
+        height?: number
+        zoom?: number
+        focusMode?: string
+        facingMode?: string
+      }
     | undefined
   return {
     ...(settings?.width ? { width: settings.width } : {}),
     ...(settings?.height ? { height: settings.height } : {}),
     ...(settings?.zoom ? { zoom: settings.zoom } : {}),
+    ...(settings?.focusMode ? { focusMode: settings.focusMode } : {}),
+    ...(settings?.facingMode ? { facingMode: settings.facingMode } : {}),
   }
+}
+
+function streamCapabilities(stream: MediaStream): QrCameraDiagnostics['capabilities'] {
+  const capabilities = stream.getVideoTracks()[0]?.getCapabilities?.() as
+    | QrCameraDiagnostics['capabilities']
+    | undefined
+  if (!capabilities) return {}
+  return {
+    ...(capabilities.focusMode ? { focusMode: capabilities.focusMode } : {}),
+    ...(capabilities.zoom ? { zoom: capabilities.zoom } : {}),
+    ...(capabilities.width ? { width: capabilities.width } : {}),
+    ...(capabilities.height ? { height: capabilities.height } : {}),
+  }
+}
+
+/**
+ * Câmera REAL em uso, lida do track ativo — nunca a pretendida.
+ * Antes, se o deviceId exato falhasse ou o navegador entregasse outra
+ * lente, o diagnóstico mostrava a câmera desejada e escondia o
+ * problema. Sem casamento com a lista enumerada, usa label/deviceId
+ * do próprio track; sem identificação nenhuma, undefined.
+ */
+function resolveActiveCamera(
+  stream: MediaStream,
+  cameras: QrCameraOption[],
+): QrCameraOption | undefined {
+  const track = stream.getVideoTracks()[0]
+  if (!track) return undefined
+  const deviceId = track.getSettings?.().deviceId
+  const matched = cameras.find((camera) => camera.deviceId === deviceId)
+  if (matched) return matched
+  if (track.label || deviceId) {
+    return { deviceId: deviceId ?? '', label: track.label || 'Câmera em uso' }
+  }
+  return undefined
 }
 
 /**
@@ -344,8 +423,7 @@ export async function startQrCameraScan(
     // Sem enumerar, segue com a câmera que o navegador escolheu.
   }
   const currentDeviceId = stream.getVideoTracks()[0]?.getSettings?.().deviceId
-  let activeCamera =
-    cameras.find((camera) => camera.deviceId === currentDeviceId) ?? cameras[0]
+  let activeCamera = resolveActiveCamera(stream, cameras)
 
   // Se o navegador caiu numa traseira ruim para QR (ex.: ultrawide ou
   // "camera 2") e há uma preferida identificável (principal ou
@@ -359,13 +437,14 @@ export async function startQrCameraScan(
       })
       stream.getTracks().forEach((item) => item.stop())
       stream = preferredStream
-      activeCamera = preferred
+      // O track entregue pode não ser o pedido: diagnóstico é o real.
+      activeCamera = resolveActiveCamera(stream, cameras)
     } catch {
       // Mantém a câmera já aberta; "Trocar câmera" continua disponível.
     }
   }
 
-  await applyCameraTuning(stream)
+  let appliedTuning = await applyCameraTuning(stream)
   video.srcObject = stream
   video.setAttribute('playsinline', 'true')
   await video.play()
@@ -395,11 +474,11 @@ export async function startQrCameraScan(
     })
     stream.getTracks().forEach((item) => item.stop())
     stream = nextStream
-    activeCamera = next
-    await applyCameraTuning(stream)
+    activeCamera = resolveActiveCamera(stream, cameras)
+    appliedTuning = await applyCameraTuning(stream)
     video.srcObject = stream
     await video.play()
-    return next
+    return activeCamera
   }
 
   const tick = async () => {
@@ -442,6 +521,15 @@ export async function startQrCameraScan(
     },
     get activeSettings() {
       return streamSettings(stream)
+    },
+    diagnostics() {
+      return {
+        cameras,
+        activeCamera: resolveActiveCamera(stream, cameras),
+        activeSettings: streamSettings(stream),
+        capabilities: streamCapabilities(stream),
+        appliedTuning: [...appliedTuning],
+      }
     },
     switchCamera,
   }

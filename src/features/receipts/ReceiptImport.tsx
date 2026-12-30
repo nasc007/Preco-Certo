@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Camera,
+  ClipboardCopy,
   ExternalLink,
   FileUp,
   ImagePlus,
@@ -147,6 +148,8 @@ function ReceiptImport({
   const [cameraLabel, setCameraLabel] = useState('')
   const [cameraSettings, setCameraSettings] = useState('')
   const [switchingCamera, setSwitchingCamera] = useState(false)
+  const [diagnosticCopied, setDiagnosticCopied] = useState(false)
+  const [diagnosticText, setDiagnosticText] = useState('')
   const [sourceNote, setSourceNote] = useState('Lançada da foto da nota fiscal.')
 
   useEffect(
@@ -309,6 +312,8 @@ function ReceiptImport({
     setCameraCount(0)
     setCameraLabel('')
     setCameraSettings('')
+    setDiagnosticCopied(false)
+    setDiagnosticText('')
   }
 
   /** Alterna entre as câmeras traseiras até achar a que foca no QR. */
@@ -325,6 +330,49 @@ function ReceiptImport({
       )
     } finally {
       setSwitchingCamera(false)
+    }
+  }
+
+  /**
+   * Copia o diagnóstico da câmera (sem dados pessoais) para a pessoa
+   * colar na conversa e diagnosticarmos com dados do aparelho dela:
+   * versão, câmeras enumeradas, câmera real em uso, resolução, zoom,
+   * foco e capacidades. Sem clipboard (contexto inseguro), mostra o
+   * texto selecionável na tela.
+   */
+  const copyCameraDiagnostic = async () => {
+    const session = cameraSessionRef.current
+    if (!session) return
+    const diag = session.diagnostics()
+    const shortId = (deviceId: string) =>
+      deviceId ? `${deviceId.slice(0, 8)}…` : '(sem id)'
+    const range = (value?: { min?: number; max?: number }) =>
+      value ? `${value.min ?? '?'}–${value.max ?? '?'}` : 'não exposto'
+    const { width, height, zoom, focusMode, facingMode } = diag.activeSettings
+    const text = [
+      'Diagnóstico da câmera — Preço Certo (scanner QR)',
+      `Versão do app: ${BUILD_LABEL}`,
+      'Câmeras enumeradas:',
+      ...(diag.cameras.length
+        ? diag.cameras.map(
+            (camera) => `- ${camera.label} [${shortId(camera.deviceId)}]`,
+          )
+        : ['- (nenhuma enumerada)']),
+      `Câmera em uso: ${diag.activeCamera?.label ?? '(não identificada)'} [${shortId(diag.activeCamera?.deviceId ?? '')}]`,
+      `Resolução real: ${width && height ? `${width}×${height}` : 'não exposta'}`,
+      `Zoom atual: ${zoom !== undefined ? `${zoom}x` : 'não exposto'} (capacidade: ${range(diag.capabilities.zoom)})`,
+      `Foco atual: ${focusMode ?? 'não exposto'} (modos: ${diag.capabilities.focusMode?.join(', ') || 'não expostos'})`,
+      `FacingMode: ${facingMode ?? 'não exposto'}`,
+      `Largura suportada: ${range(diag.capabilities.width)} · Altura suportada: ${range(diag.capabilities.height)}`,
+      `Ajustes aplicados: ${diag.appliedTuning.join(', ') || 'nenhum'}`,
+    ].join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setDiagnosticCopied(true)
+      setDiagnosticText('')
+    } catch {
+      setDiagnosticCopied(false)
+      setDiagnosticText(text)
     }
   }
 
@@ -799,10 +847,34 @@ function ReceiptImport({
                       {switchingCamera ? 'Trocando…' : 'Trocar câmera'}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => void copyCameraDiagnostic()}
+                  >
+                    <ClipboardCopy size={16} aria-hidden="true" />
+                    {diagnosticCopied ? 'Diagnóstico copiado' : 'Copiar diagnóstico'}
+                  </button>
                   <button type="button" className="secondary-button" onClick={stopScanning}>
                     Parar câmera
                   </button>
                 </div>
+                {diagnosticCopied && (
+                  <p className="receipt-hint" role="status">
+                    Diagnóstico copiado — cole na conversa para analisarmos a câmera do
+                    seu aparelho. Não vai nenhum dado pessoal.
+                  </p>
+                )}
+                {diagnosticText && (
+                  <textarea
+                    className="receipt-diagnostic-text"
+                    readOnly
+                    rows={10}
+                    value={diagnosticText}
+                    aria-label="Diagnóstico da câmera para copiar manualmente"
+                    onFocus={(event) => event.target.select()}
+                  />
+                )}
               </>
             ) : (
               <div className="receipt-actions">

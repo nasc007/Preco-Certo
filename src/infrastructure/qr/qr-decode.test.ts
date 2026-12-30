@@ -11,10 +11,28 @@ const DEVICES = [
   { deviceId: 'microfone', kind: 'audioinput', label: 'Microphone' },
 ] as MediaDeviceInfo[]
 
-function fakeStream(deviceId: string) {
+const LABELS: Record<string, string> = {
+  principal: 'Back Main Camera',
+  ultra: 'Back Ultra Wide Camera',
+  tele: 'Back Telephoto Camera',
+  frontal: 'Front Camera',
+  cam0: 'camera 0, facing back',
+  cam2: 'camera2 2, facing back',
+  cam3: 'camera 3, facing back',
+}
+
+function fakeStream(deviceId: string, deliveredDeviceId = deviceId) {
   const track = {
     stop: vi.fn(),
-    getSettings: () => ({ deviceId, width: 1920, height: 1080, zoom: 2 }),
+    label: LABELS[deliveredDeviceId] ?? deliveredDeviceId,
+    getSettings: () => ({
+      deviceId: deliveredDeviceId,
+      width: 960,
+      height: 1280,
+      zoom: 1,
+      focusMode: 'continuous',
+      facingMode: 'environment',
+    }),
     getCapabilities: () => ({
       focusMode: ['continuous', 'manual'],
       pointsOfInterest: true,
@@ -128,9 +146,16 @@ describe('startQrCameraScan (seleção de câmera)', () => {
       'frontal',
     ])
     // Diagnóstico para a tela mostrar o que abriu de verdade.
-    expect(session.activeSettings).toEqual({ width: 1920, height: 1080, zoom: 2 })
+    expect(session.activeSettings).toEqual({
+      width: 960,
+      height: 1280,
+      zoom: 1,
+      focusMode: 'continuous',
+      facingMode: 'environment',
+    })
     expect(streams.get('ultra')?.track.stop).toHaveBeenCalled()
-    // Foco contínuo, ponto central e zoom 2x aplicados na câmera em uso.
+    // Foco contínuo e ponto central aplicados; zoom NÃO é forçado
+    // (zoom digital borrava a imagem e podia travar o foco).
     const tuning = streams
       .get('principal')
       ?.track.applyConstraints.mock.calls.map(
@@ -141,7 +166,15 @@ describe('startQrCameraScan (seleção de câmera)', () => {
     expect(tuning).toContainEqual(
       expect.objectContaining({ pointsOfInterest: [{ x: 0.5, y: 0.5 }] }),
     )
-    expect(tuning).toContainEqual(expect.objectContaining({ zoom: 2 }))
+    expect(tuning).not.toContainEqual(
+      expect.objectContaining({ zoom: expect.anything() }),
+    )
+    expect(session.diagnostics().appliedTuning).toEqual([
+      'foco contínuo',
+      'ponto de foco central',
+    ])
+    expect(session.diagnostics().activeCamera?.label).toBe('Back Main Camera')
+    expect(session.diagnostics().capabilities.zoom).toEqual({ min: 1, max: 10 })
 
     // Trocar câmera alterna entre as traseiras, em ciclo.
     expect((await session.switchCamera())?.deviceId).toBe('tele')
@@ -159,7 +192,7 @@ describe('startQrCameraScan (seleção de câmera)', () => {
     session.stop()
   })
 
-  it('labels genéricos do Galaxy: abre já na "camera 0" e pede 1280×720 ideal', async () => {
+  it('labels genéricos do Galaxy: abre já na "camera 0" e pede retrato 960×1280 ideal', async () => {
     const devices = [
       { deviceId: 'cam3', kind: 'videoinput', label: 'camera 3, facing back' },
       { deviceId: 'cam2', kind: 'videoinput', label: 'camera 2, facing back' },
@@ -195,12 +228,12 @@ describe('startQrCameraScan (seleção de câmera)', () => {
       'cam3',
       'frontal',
     ])
-    // Resolução moderada ideal, sem exact: pedir 1920×1080 pode
-    // fazer o Chrome trocar de lente/recortar.
+    // Retrato moderado ideal, sem exact: pedir paisagem alta fazia
+    // o Chrome recortar/migrar de lente e a exibição ampliava.
     for (const call of getUserMedia.mock.calls) {
       const video = call[0].video as MediaTrackConstraints
-      expect(video.width).toEqual({ ideal: 1280 })
-      expect(video.height).toEqual({ ideal: 720 })
+      expect(video.width).toEqual({ ideal: 960 })
+      expect(video.height).toEqual({ ideal: 1280 })
     }
 
     // Trocar câmera continua alternando entre todas, em ciclo.
@@ -211,4 +244,31 @@ describe('startQrCameraScan (seleção de câmera)', () => {
 
     session.stop()
   })
+  it('diagnóstico mostra a câmera REAL do track, não a pretendida, se o navegador entregar outra', async () => {
+    const devices = [
+      { deviceId: 'cam2', kind: 'videoinput', label: 'camera2 2, facing back' },
+      { deviceId: 'cam0', kind: 'videoinput', label: 'camera 0, facing back' },
+    ] as MediaDeviceInfo[]
+    const getUserMedia = vi.fn(async (constraints: MediaStreamConstraints) => {
+      const video = constraints.video as MediaTrackConstraints
+      const requested =
+        typeof video.deviceId === 'object' && video.deviceId !== null
+          ? (video.deviceId as { exact: string }).exact
+          : 'cam2'
+      // Mesmo pedindo a camera 0 exata, o navegador fictício entrega
+      // a camera 2 (fallback silencioso / lente lógica).
+      return fakeStream(requested, 'cam2').stream as unknown as MediaStream
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, enumerateDevices: vi.fn(async () => devices) },
+    })
+
+    const session = await startQrCameraScan(fakeVideo(), vi.fn())
+    expect(session.activeCamera?.deviceId).toBe('cam2')
+    expect(session.activeCamera?.label).toBe('camera2 2, facing back')
+    expect(session.diagnostics().activeCamera?.deviceId).toBe('cam2')
+    session.stop()
+  })
+
 })
