@@ -292,6 +292,15 @@ export function validatePurchaseDraft(draft: PurchaseDraft): PurchaseDraft {
     fieldErrors.purchasedAt = 'A data da compra não pode estar no futuro.'
   }
   if (notes && notes.length > 500) fieldErrors.notes = 'Use no máximo 500 caracteres.'
+  if (
+    draft.discountCents !== undefined &&
+    (!Number.isSafeInteger(draft.discountCents) || draft.discountCents < 0)
+  ) {
+    fieldErrors.discount = 'Informe um desconto válido.'
+  }
+  if (draft.nfceKey !== undefined && !/^\d{44}$/.test(draft.nfceKey)) {
+    fieldErrors.nfceKey = 'A chave da NFC-e deve ter 44 números.'
+  }
   if (!draft.items || draft.items.length === 0) {
     fieldErrors.items = 'Marque ao menos um item como comprado.'
   }

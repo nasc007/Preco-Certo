@@ -9,7 +9,7 @@ describe('PrivacyNotice', () => {
   it('explica LGPD sem prometer coleta ou rastreamento inexistentes', () => {
     render(<PrivacyNotice />)
 
-    expect(screen.getByText(/Atualizado em 24 de dezembro de 2026/)).toBeTruthy()
+    expect(screen.getByText(/Atualizado em 29 de dezembro de 2026/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Quais informações ficam no aparelho' })).toBeTruthy()
     expect(screen.getByText(/não há banner de cookies/i)).toBeTruthy()
     expect(screen.getByText(/desenvolvedor não recebe/i)).toBeTruthy()

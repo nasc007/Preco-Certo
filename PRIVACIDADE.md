@@ -1,6 +1,6 @@
 # Privacidade e LGPD — Preço Certo
 
-Atualizado em 24 de dezembro de 2026.
+Atualizado em 29 de dezembro de 2026.
 
 ## Resumo
 
@@ -16,7 +16,7 @@ As informações digitadas ficam no aparelho da pessoa usuária, no navegador ou
 - preços anotados, datas, compras realizadas e gastos;
 - preferências simples, como tema claro/escuro, dicas dispensadas e avisos já vistos.
 
-O aplicativo não pede nome, e-mail, telefone, localização, câmera, contatos ou dados de pagamento. Senhas e informações sensíveis não devem ser escritas nas observações ou nos nomes dos mercados.
+O aplicativo não pede nome, e-mail, telefone, localização, contatos ou dados de pagamento. A câmera/galeria só é usada se a pessoa escolher lançar uma compra da foto da nota fiscal: a foto é lida no próprio aparelho, não é enviada para servidor nenhum e não fica guardada no aplicativo — só entram os itens conferidos e confirmados. Na primeira leitura, os arquivos do leitor de notas são baixados deste site e ficam em cache para funcionar offline depois. Senhas e informações sensíveis não devem ser escritas nas observações ou nos nomes dos mercados.
 
 ## Finalidade
 

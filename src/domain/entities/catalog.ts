@@ -217,6 +217,11 @@ export interface Purchase {
   sourceListNameSnapshot?: string
   purchasedAt: string
   totalCents: number
+  /** Desconto total da nota (ex.: cupom fiscal); total = itens − desconto. */
+  discountCents?: number
+  paymentMethod?: string
+  /** Chave de acesso da NFC-e lida do QR code da nota, quando houver. */
+  nfceKey?: string
   notes?: string
   createdAt: string
   updatedAt: string
@@ -261,6 +266,9 @@ export interface PurchaseDraft {
   storeId: string
   purchasedAt: string
   sourceListId?: string
+  discountCents?: number
+  paymentMethod?: string
+  nfceKey?: string
   notes?: string
   items: PurchaseItemDraft[]
   remainingItems?: ShoppingListItemDraft[]

@@ -283,6 +283,15 @@ function PurchaseFlow({
       purchasedAt: new Date(purchasedAt).toISOString(),
       ...(sourceListId ? { sourceListId } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
+      // Compra lançada da foto da nota: desconto, pagamento e chave da
+      // NFC-e são preservados ao corrigir a compra por aqui.
+      ...(editing?.purchase.discountCents
+        ? { discountCents: editing.purchase.discountCents }
+        : {}),
+      ...(editing?.purchase.paymentMethod
+        ? { paymentMethod: editing.purchase.paymentMethod }
+        : {}),
+      ...(editing?.purchase.nfceKey ? { nfceKey: editing.purchase.nfceKey } : {}),
       items: boughtRows.map((row) => ({
         ...(row.productId ? { productId: row.productId } : {}),
         ...(row.presentationId ? { presentationId: row.presentationId } : {}),
@@ -650,7 +659,15 @@ function PurchaseFlow({
               <ShoppingBasket size={16} aria-hidden="true" />
               {boughtRows.length} {boughtRows.length === 1 ? 'item comprado' : 'itens comprados'}
             </span>
-            <strong>Total parcial: {formatMoney(partialTotalCents)}</strong>
+            <strong>
+              Total parcial:{' '}
+              {formatMoney(
+                Math.max(0, partialTotalCents - (editing?.purchase.discountCents ?? 0)),
+              )}
+              {editing?.purchase.discountCents
+                ? ` (desconto de ${formatMoney(editing.purchase.discountCents)})`
+                : ''}
+            </strong>
           </div>
 
           <div className="modal-actions">

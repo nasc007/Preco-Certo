@@ -1,0 +1,658 @@
+import { useMemo, useRef, useState } from 'react'
+import { Camera, ImagePlus, Plus, RotateCw, ScanLine, Trash2 } from 'lucide-react'
+import { catalogService, purchaseService } from '../../app/container'
+import FormField from '../../components/FormField'
+import InlineNotice from '../../components/InlineNotice'
+import Modal from '../../components/Modal'
+import type {
+  CatalogProduct,
+  PlannedUnit,
+  PurchaseItemDraft,
+  PurchaseResult,
+  PurchaseWithItems,
+  Store,
+} from '../../domain/entities/catalog'
+import {
+  matchProduct,
+  matchStore,
+  parseReceiptText,
+  type ParsedReceipt,
+  type ReceiptItemDraft,
+} from '../../domain/services/receipt-parser'
+import { parsePriceInputToCents } from '../../domain/validation/catalog'
+import {
+  recognizeReceiptPhoto,
+  type ReceiptOcrProgress,
+} from '../../infrastructure/ocr/receipt-ocr'
+import { centsToInputValue, formatMoney, toDateTimeLocalValue } from '../../shared/utils/format'
+
+interface ReceiptRow {
+  key: string
+  description: string
+  code?: string
+  quantity: string
+  unit: PlannedUnit
+  unitPrice: string
+  packageQuantity?: number
+  packageUnit?: ReceiptItemDraft['packageUnit']
+  needsReview: boolean
+  /** productId existente, 'new' para cadastrar, 'none' para só a compra. */
+  productChoice: string
+}
+
+interface ReceiptImportProps {
+  products: CatalogProduct[]
+  stores: Store[]
+  purchases: PurchaseWithItems[]
+  onClose: () => void
+  onSaved: (result: PurchaseResult) => void
+  /** Injetável para teste; em produção é o OCR no aparelho. */
+  recognize?: typeof recognizeReceiptPhoto
+}
+
+const unitOptions: Array<{ value: PlannedUnit; label: string }> = [
+  { value: 'unidade', label: 'un.' },
+  { value: 'pacote', label: 'pacote' },
+  { value: 'kg', label: 'kg' },
+  { value: 'g', label: 'g' },
+  { value: 'l', label: 'L' },
+  { value: 'ml', label: 'ml' },
+]
+
+let rowSequence = 0
+function nextKey(): string {
+  rowSequence += 1
+  return `receipt-row-${rowSequence}`
+}
+
+function parseQuantity(value: string): number {
+  return Number(value.trim().replace(/\./g, '').replace(',', '.'))
+}
+
+function rowTotalCents(row: ReceiptRow): number {
+  const quantity = parseQuantity(row.quantity)
+  const unitPrice = parsePriceInputToCents(row.unitPrice) ?? 0
+  if (!Number.isFinite(quantity) || quantity <= 0) return 0
+  return Math.round(quantity * unitPrice)
+}
+
+function ReceiptImport({
+  products,
+  stores,
+  purchases,
+  onClose,
+  onSaved,
+  recognize = recognizeReceiptPhoto,
+}: ReceiptImportProps) {
+  const activeStores = stores.filter((store) => !store.isArchived)
+  const activeProducts = products.filter((product) => !product.isArchived)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const [file, setFile] = useState<File | null>(null)
+  const [imageUrl, setImageUrl] = useState('')
+  const [rotation, setRotation] = useState(0)
+  const [processing, setProcessing] = useState(false)
+  const [progress, setProgress] = useState<ReceiptOcrProgress | null>(null)
+  const [error, setError] = useState('')
+  const [parsed, setParsed] = useState<ParsedReceipt | null>(null)
+
+  const [storeChoice, setStoreChoice] = useState('')
+  const [newStoreName, setNewStoreName] = useState('')
+  const [purchasedAt, setPurchasedAt] = useState(toDateTimeLocalValue(new Date()))
+  const [rows, setRows] = useState<ReceiptRow[]>([])
+  const [discount, setDiscount] = useState('')
+  const [receiptTotal, setReceiptTotal] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('')
+  const [nfceKey, setNfceKey] = useState('')
+  const [recordPrices, setRecordPrices] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  const itemsTotalCents = useMemo(
+    () => rows.reduce((sum, row) => sum + rowTotalCents(row), 0),
+    [rows],
+  )
+  const discountCents = discount.trim() ? (parsePriceInputToCents(discount) ?? 0) : 0
+  const finalTotalCents = Math.max(0, itemsTotalCents - discountCents)
+  const receiptTotalCents = receiptTotal.trim()
+    ? parsePriceInputToCents(receiptTotal)
+    : undefined
+  const divergenceCents =
+    receiptTotalCents !== undefined ? finalTotalCents - receiptTotalCents : undefined
+  const duplicatePurchase = nfceKey
+    ? purchases.find((entry) => entry.purchase.nfceKey === nfceKey)
+    : undefined
+
+  const chooseFile = (nextFile: File | null) => {
+    setError('')
+    setParsed(null)
+    setFile(nextFile)
+    setRotation(0)
+    if (imageUrl) URL.revokeObjectURL(imageUrl)
+    setImageUrl(nextFile ? URL.createObjectURL(nextFile) : '')
+  }
+
+  const readPhoto = async () => {
+    if (!file) return
+    setError('')
+    setProcessing(true)
+    setProgress({ progress: 0, label: 'Preparando a foto…' })
+    try {
+      const result = await recognize(file, rotation, setProgress)
+      const receipt = parseReceiptText(result.text)
+      if (result.nfceKey) receipt.nfceKey = result.nfceKey
+      if (receipt.items.length === 0) {
+        setError(
+          'Não consegui ler os itens dessa foto. Tente de novo com boa luz, a nota inteira e bem aberta (sem dobra), de frente e sem sombra. Se não der, você pode registrar a compra manualmente em “Registrar compra”.',
+        )
+        return
+      }
+      setParsed(receipt)
+      const matchedStore = matchStore(receipt.storeName, activeStores)
+      setStoreChoice(matchedStore?.id ?? (receipt.storeName ? 'new' : (activeStores[0]?.id ?? 'new')))
+      setNewStoreName(receipt.storeName ?? '')
+      if (receipt.purchasedAt) setPurchasedAt(receipt.purchasedAt)
+      setRows(
+        receipt.items.map((item) => {
+          const matched = matchProduct(item.description, activeProducts)
+          return {
+            key: nextKey(),
+            description: item.description,
+            ...(item.code ? { code: item.code } : {}),
+            quantity: String(item.quantity).replace('.', ','),
+            unit: item.unit,
+            unitPrice: item.unitPriceCents > 0 ? centsToInputValue(item.unitPriceCents) : '',
+            ...(item.packageQuantity
+              ? { packageQuantity: item.packageQuantity, packageUnit: item.packageUnit }
+              : {}),
+            needsReview: item.needsReview,
+            productChoice: matched?.id ?? 'new',
+          }
+        }),
+      )
+      setDiscount(receipt.discountCents > 0 ? centsToInputValue(receipt.discountCents) : '')
+      setReceiptTotal(receipt.totalCents ? centsToInputValue(receipt.totalCents) : '')
+      setPaymentMethod(receipt.paymentMethod ?? '')
+      setNfceKey(receipt.nfceKey ?? '')
+    } catch {
+      setError(
+        'A leitura da foto falhou neste aparelho. Na primeira vez é preciso internet para baixar o leitor de notas; depois ele fica salvo e funciona offline. Confira a conexão e tente de novo, ou registre a compra manualmente.',
+      )
+    } finally {
+      setProcessing(false)
+      setProgress(null)
+    }
+  }
+
+  const updateRow = (key: string, patch: Partial<ReceiptRow>) => {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
+  }
+
+  const addRow = () => {
+    setRows((current) => [
+      ...current,
+      {
+        key: nextKey(),
+        description: '',
+        quantity: '1',
+        unit: 'unidade',
+        unitPrice: '',
+        needsReview: false,
+        productChoice: 'new',
+      },
+    ])
+  }
+
+  /** Garante produto + apresentação para a linha, criando o que faltar. */
+  const resolveProduct = async (
+    row: ReceiptRow,
+  ): Promise<{ productId: string; presentationId: string } | undefined> => {
+    if (row.productChoice === 'none') return undefined
+    const presentationDraft = row.packageQuantity
+      ? { packageQuantity: row.packageQuantity, packageUnit: row.packageUnit ?? 'unidade' }
+      : row.unit === 'kg' || row.unit === 'l' || row.unit === 'g' || row.unit === 'ml'
+        ? { packageQuantity: 1, packageUnit: row.unit }
+        : { packageQuantity: 1, packageUnit: 'unidade' as const }
+
+    if (row.productChoice === 'new') {
+      const created = await catalogService.createProduct({
+        name: row.description.trim(),
+        presentations: [
+          { ...presentationDraft, ...(row.code ? { barcode: row.code } : {}) },
+        ],
+      })
+      return { productId: created.id, presentationId: created.presentations[0].id }
+    }
+
+    const product = activeProducts.find((item) => item.id === row.productChoice)
+    if (!product) return undefined
+    const compatible = product.presentations.find(
+      (presentation) =>
+        !presentation.isArchived &&
+        presentation.packageQuantity === presentationDraft.packageQuantity &&
+        presentation.packageUnit === presentationDraft.packageUnit,
+    )
+    if (compatible) return { productId: product.id, presentationId: compatible.id }
+    const updated = await catalogService.updateProduct(product.id, {
+      name: product.name,
+      ...(product.brand ? { brand: product.brand } : {}),
+      ...(product.categoryId ? { categoryId: product.categoryId } : {}),
+      presentations: [
+        ...product.presentations
+          .filter((presentation) => !presentation.isArchived)
+          .map((presentation) => ({
+            id: presentation.id,
+            packageQuantity: presentation.packageQuantity,
+            packageUnit: presentation.packageUnit,
+            ...(presentation.barcode ? { barcode: presentation.barcode } : {}),
+          })),
+        { ...presentationDraft, ...(row.code ? { barcode: row.code } : {}) },
+      ],
+    })
+    const created = updated.presentations.find(
+      (presentation) =>
+        presentation.packageQuantity === presentationDraft.packageQuantity &&
+        presentation.packageUnit === presentationDraft.packageUnit,
+    )
+    return created ? { productId: product.id, presentationId: created.id } : undefined
+  }
+
+  const confirm = async () => {
+    setError('')
+    if (rows.length === 0) {
+      setError('Adicione ao menos um item da nota.')
+      return
+    }
+    for (const row of rows) {
+      if (!row.description.trim()) {
+        setError('Informe o nome de todos os itens (ou remova a linha vazia).')
+        return
+      }
+      const quantity = parseQuantity(row.quantity)
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        setError(`Informe uma quantidade válida para “${row.description}”.`)
+        return
+      }
+      if (!parsePriceInputToCents(row.unitPrice)) {
+        setError(`Informe o preço de “${row.description}” (ex.: 12,90).`)
+        return
+      }
+    }
+    if (storeChoice === 'new' && !newStoreName.trim()) {
+      setError('Informe o nome do supermercado.')
+      return
+    }
+    if (!storeChoice) {
+      setError('Selecione o supermercado.')
+      return
+    }
+
+    setSaving(true)
+    try {
+      const storeId =
+        storeChoice === 'new'
+          ? (await catalogService.createStore({ name: newStoreName.trim() })).id
+          : storeChoice
+      const items: PurchaseItemDraft[] = []
+      for (const row of rows) {
+        const resolved = await resolveProduct(row)
+        items.push({
+          ...(resolved ?? {}),
+          description: row.description.trim(),
+          quantity: parseQuantity(row.quantity),
+          unit: row.packageQuantity && row.unit === 'unidade' ? 'pacote' : row.unit,
+          unitPriceCents: parsePriceInputToCents(row.unitPrice)!,
+          recordPriceObservation: recordPrices && Boolean(resolved),
+        })
+      }
+      const result = await purchaseService.finalize({
+        storeId,
+        purchasedAt: new Date(purchasedAt).toISOString(),
+        ...(discountCents > 0 ? { discountCents } : {}),
+        ...(paymentMethod.trim() ? { paymentMethod: paymentMethod.trim() } : {}),
+        ...(nfceKey ? { nfceKey } : {}),
+        notes: 'Lançada da foto da nota fiscal.',
+        items,
+      })
+      onSaved(result)
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : 'Não foi possível salvar a compra. Confira os itens e tente de novo.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      title="Lançar da foto da nota"
+      description="A foto é lida no seu aparelho e não é enviada para servidor nenhum, nem fica guardada. Nada é salvo antes de você conferir e confirmar."
+      onClose={onClose}
+      width="large"
+    >
+      {error && (
+        <div className="mb-4">
+          <InlineNotice kind="error">{error}</InlineNotice>
+        </div>
+      )}
+
+      {!parsed && (
+        <div className="receipt-step">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="receipt-file-input"
+            aria-label="Foto da nota fiscal"
+            onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
+          />
+          {!file ? (
+            <>
+              <p className="receipt-hint">
+                Tire a foto com a nota bem aberta, de frente, com boa luz e sem sombra —
+                cupom dobrado ou torto lê mal. Se a nota for comprida, vale fotografar em
+                duas partes e lançar em duas compras, ou conferir item a item na prévia.
+              </p>
+              <div className="receipt-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Camera size={17} aria-hidden="true" />
+                  Escolher ou tirar foto da nota
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {imageUrl && (
+                <img
+                  src={imageUrl}
+                  alt="Foto da nota fiscal escolhida"
+                  className="receipt-photo"
+                  style={{ transform: `rotate(${rotation}deg)` }}
+                />
+              )}
+              {processing && progress ? (
+                <div className="receipt-progress" role="status">
+                  <span>{progress.label}</span>
+                  <div className="receipt-progress-bar">
+                    <div style={{ width: `${Math.round(progress.progress * 100)}%` }} />
+                  </div>
+                </div>
+              ) : (
+                <div className="receipt-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setRotation((current) => (current + 90) % 360)}
+                  >
+                    <RotateCw size={16} aria-hidden="true" />
+                    Girar foto
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus size={16} aria-hidden="true" />
+                    Trocar foto
+                  </button>
+                  <button type="button" className="primary-button" onClick={() => void readPhoto()}>
+                    <ScanLine size={17} aria-hidden="true" />
+                    Ler a nota
+                  </button>
+                </div>
+              )}
+              <p className="receipt-hint">
+                Na primeira leitura, o leitor de notas (cerca de 5 MB) é baixado deste site;
+                depois fica salvo no aparelho e lê offline. A foto em si nunca sai daqui.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
+      {parsed && (
+        <div className="receipt-step">
+          <InlineNotice kind="info">
+            Confira tudo antes de salvar: a leitura de foto pode errar letras e valores.
+            Itens marcados precisam de atenção especial.
+          </InlineNotice>
+          {duplicatePurchase && (
+            <div className="mt-3">
+              <InlineNotice kind="error">
+                {`Esta nota (mesma chave da NFC-e) já foi lançada em ${duplicatePurchase.purchase.storeNameSnapshot}. Se confirmar de novo, a compra fica duplicada.`}
+              </InlineNotice>
+            </div>
+          )}
+
+          <div className="receipt-grid">
+            <FormField label="Supermercado" htmlFor="receipt-store">
+              <select
+                id="receipt-store"
+                className="field-control"
+                value={storeChoice}
+                onChange={(event) => setStoreChoice(event.target.value)}
+              >
+                {activeStores.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.name}
+                  </option>
+                ))}
+                <option value="new">Cadastrar novo supermercado…</option>
+              </select>
+            </FormField>
+            {storeChoice === 'new' && (
+              <FormField label="Nome do novo supermercado" htmlFor="receipt-new-store">
+                <input
+                  id="receipt-new-store"
+                  className="field-control"
+                  value={newStoreName}
+                  onChange={(event) => setNewStoreName(event.target.value)}
+                  placeholder="Ex.: Mercado do Bairro"
+                />
+              </FormField>
+            )}
+            <FormField label="Data e hora da compra" htmlFor="receipt-date">
+              <input
+                id="receipt-date"
+                type="datetime-local"
+                className="field-control"
+                value={purchasedAt}
+                onChange={(event) => setPurchasedAt(event.target.value)}
+              />
+            </FormField>
+            <FormField label="Forma de pagamento (opcional)" htmlFor="receipt-payment">
+              <input
+                id="receipt-payment"
+                className="field-control"
+                value={paymentMethod}
+                onChange={(event) => setPaymentMethod(event.target.value)}
+                placeholder="Ex.: Cartão de débito"
+              />
+            </FormField>
+          </div>
+
+          <div className="receipt-rows">
+            {rows.map((row) => (
+              <div key={row.key} className="receipt-row">
+                <div className="receipt-row-main">
+                  <input
+                    className="field-control"
+                    aria-label="Nome do item"
+                    value={row.description}
+                    onChange={(event) => updateRow(row.key, { description: event.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className="icon-button shopping-item-remove"
+                    aria-label={`Remover ${row.description || 'item'}`}
+                    onClick={() =>
+                      setRows((current) => current.filter((item) => item.key !== row.key))
+                    }
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                {row.needsReview && (
+                  <p className="receipt-review-flag">
+                    Confira quantidade e preço deste item — a leitura não fechou.
+                  </p>
+                )}
+                <div className="receipt-row-fields">
+                  <label>
+                    <span>Qtd.</span>
+                    <input
+                      className="field-control"
+                      inputMode="decimal"
+                      aria-label={`Quantidade de ${row.description}`}
+                      value={row.quantity}
+                      onChange={(event) => updateRow(row.key, { quantity: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    <span>Unidade</span>
+                    <select
+                      className="field-control"
+                      aria-label={`Unidade de ${row.description}`}
+                      value={row.unit}
+                      onChange={(event) =>
+                        updateRow(row.key, { unit: event.target.value as PlannedUnit })
+                      }
+                    >
+                      {unitOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Preço {row.unit === 'kg' ? 'do kg' : 'unitário'}</span>
+                    <input
+                      className="field-control"
+                      inputMode="decimal"
+                      aria-label={`Preço de ${row.description}`}
+                      value={row.unitPrice}
+                      onChange={(event) =>
+                        updateRow(row.key, { unitPrice: event.target.value, needsReview: false })
+                      }
+                      placeholder="0,00"
+                    />
+                  </label>
+                  <div className="receipt-row-total">
+                    <span>Total</span>
+                    <strong>{formatMoney(rowTotalCents(row))}</strong>
+                  </div>
+                </div>
+                <label className="receipt-row-product">
+                  <span>Produto cadastrado</span>
+                  <select
+                    className="field-control"
+                    aria-label={`Produto de ${row.description}`}
+                    value={row.productChoice}
+                    onChange={(event) =>
+                      updateRow(row.key, { productChoice: event.target.value })
+                    }
+                  >
+                    {activeProducts.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name}
+                        {product.brand ? ` — ${product.brand}` : ''}
+                      </option>
+                    ))}
+                    <option value="new">Cadastrar como produto novo</option>
+                    <option value="none">Não cadastrar (só nesta compra)</option>
+                  </select>
+                </label>
+              </div>
+            ))}
+          </div>
+
+          <button type="button" className="secondary-button" onClick={addRow}>
+            <Plus size={16} aria-hidden="true" />
+            Adicionar item que faltou
+          </button>
+
+          <div className="receipt-grid">
+            <FormField label="Desconto da nota (R$)" htmlFor="receipt-discount">
+              <input
+                id="receipt-discount"
+                className="field-control"
+                inputMode="decimal"
+                value={discount}
+                onChange={(event) => setDiscount(event.target.value)}
+                placeholder="0,00"
+              />
+            </FormField>
+            <FormField label="Total impresso na nota (R$)" htmlFor="receipt-total">
+              <input
+                id="receipt-total"
+                className="field-control"
+                inputMode="decimal"
+                value={receiptTotal}
+                onChange={(event) => setReceiptTotal(event.target.value)}
+                placeholder="Confira na nota"
+              />
+            </FormField>
+          </div>
+
+          {divergenceCents !== undefined && divergenceCents !== 0 && (
+            <InlineNotice kind="error">
+              {`A soma dos itens (${formatMoney(finalTotalCents)}) não bate com o total da nota (${formatMoney(receiptTotalCents ?? 0)}): diferença de ${formatMoney(Math.abs(divergenceCents))}. Provavelmente faltou item ou algum valor foi lido errado — confira antes de salvar.`}
+            </InlineNotice>
+          )}
+          {divergenceCents === 0 && (
+            <InlineNotice kind="success">
+              A soma dos itens bate com o total da nota. 
+            </InlineNotice>
+          )}
+
+          <label className="purchase-option">
+            <input
+              type="checkbox"
+              checked={recordPrices}
+              onChange={(event) => setRecordPrices(event.target.checked)}
+            />
+            <span>
+              <strong>Salvar preços como observação</strong>
+              <small>
+                Os preços pagos entram no comparador para este supermercado. Observação de
+                preço não é gasto — o gasto é esta compra.
+              </small>
+            </span>
+          </label>
+
+          <div className="purchase-footer">
+            <div className="purchase-total-bar">
+              <span>
+                {rows.length} {rows.length === 1 ? 'item' : 'itens'}
+                {discountCents > 0 ? ` · desconto de ${formatMoney(discountCents)}` : ''}
+              </span>
+              <strong>Total: {formatMoney(finalTotalCents)}</strong>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => void confirm()}
+                disabled={saving}
+              >
+                {saving ? 'Salvando...' : `Confirmar compra · ${formatMoney(finalTotalCents)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+export default ReceiptImport

@@ -193,7 +193,14 @@ export class DexiePurchaseRepository implements PurchaseRepository {
             ? { sourceListId: sourceList.id, sourceListNameSnapshot: sourceList.name }
             : {}),
           purchasedAt: draft.purchasedAt,
-          totalCents: items.reduce((sum, item) => sum + item.subtotalCents, 0),
+          totalCents: Math.max(
+            0,
+            items.reduce((sum, item) => sum + item.subtotalCents, 0) -
+              (draft.discountCents ?? 0),
+          ),
+          ...(draft.discountCents ? { discountCents: draft.discountCents } : {}),
+          ...(draft.paymentMethod ? { paymentMethod: draft.paymentMethod } : {}),
+          ...(draft.nfceKey ? { nfceKey: draft.nfceKey } : {}),
           ...(draft.notes ? { notes: draft.notes } : {}),
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,

@@ -1,4 +1,4 @@
-export const PRIVACY_UPDATED_AT = '24 de dezembro de 2026'
+export const PRIVACY_UPDATED_AT = '29 de dezembro de 2026'
 export const PRIVACY_CONTACT_URL = 'https://github.com/nasc007/Preco-Certo/issues'
 export const GITHUB_PRIVACY_URL =
   'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement'
@@ -37,9 +37,13 @@ function PrivacyNotice() {
         <li>preferências simples, como tema claro/escuro, dicas dispensadas e avisos já vistos.</li>
       </ul>
       <p>
-        O aplicativo não pede nome, e-mail, telefone, localização, câmera, contatos ou dados de
-        pagamento. Evite escrever senhas ou informações sensíveis nas observações e nos nomes dos
-        mercados.
+        O aplicativo não pede nome, e-mail, telefone, localização, contatos ou dados de
+        pagamento. A câmera/galeria só é usada se você escolher lançar uma compra da foto da
+        nota fiscal: a foto é lida no próprio aparelho, não é enviada para servidor nenhum e
+        não fica guardada no aplicativo — só entram os itens que você conferir e confirmar.
+        Na primeira leitura, os arquivos do leitor de notas são baixados deste site e ficam em
+        cache para funcionar offline depois. Evite escrever senhas ou informações sensíveis nas
+        observações e nos nomes dos mercados.
       </p>
 
       <h3>Para que servem</h3>

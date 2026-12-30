@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react'
+import { Camera, Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react'
 import { catalogService, purchaseService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
@@ -14,6 +14,7 @@ import type {
 } from '../../domain/entities/catalog'
 import { formatDateTime, formatMoney, formatQuantity } from '../../shared/utils/format'
 import PurchaseFlow from '../purchases/PurchaseFlow'
+import ReceiptImport from '../receipts/ReceiptImport'
 
 type Notice = { kind: 'success' | 'error'; text: string }
 
@@ -27,6 +28,7 @@ function HistoryPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [selected, setSelected] = useState<PurchaseWithItems | null>(null)
   const [showFlow, setShowFlow] = useState(false)
+  const [showReceipt, setShowReceipt] = useState(false)
   const [editing, setEditing] = useState<PurchaseWithItems | undefined>(undefined)
 
   const reload = useCallback(async () => {
@@ -56,6 +58,7 @@ function HistoryPage() {
 
   const handleSaved = async (result: PurchaseResult) => {
     setShowFlow(false)
+    setShowReceipt(false)
     const wasEditing = Boolean(editing)
     setEditing(undefined)
     setSelected(null)
@@ -101,17 +104,27 @@ function HistoryPage() {
           title="Histórico de compras"
           description="Suas compras já feitas, com itens e preços pagos. É daqui que saem os gastos do painel."
         />
-        <button
-          type="button"
-          className="primary-button feature-heading-action"
-          onClick={() => {
-            setEditing(undefined)
-            setShowFlow(true)
-          }}
-        >
-          <Plus size={17} aria-hidden="true" />
-          Registrar compra
-        </button>
+        <div className="feature-heading-actions">
+          <button
+            type="button"
+            className="secondary-button feature-heading-action"
+            onClick={() => setShowReceipt(true)}
+          >
+            <Camera size={17} aria-hidden="true" />
+            Lançar da foto da nota
+          </button>
+          <button
+            type="button"
+            className="primary-button feature-heading-action"
+            onClick={() => {
+              setEditing(undefined)
+              setShowFlow(true)
+            }}
+          >
+            <Plus size={17} aria-hidden="true" />
+            Registrar compra
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -218,8 +231,22 @@ function HistoryPage() {
               </div>
             ))}
           </div>
+          {selected.purchase.discountCents ? (
+            <div className="purchase-total-bar">
+              <span>Desconto da nota</span>
+              <strong>-{formatMoney(selected.purchase.discountCents)}</strong>
+            </div>
+          ) : null}
           <div className="purchase-total-bar">
-            <span>Total da compra</span>
+            <span>
+              Total da compra
+              {selected.purchase.paymentMethod
+                ? ` · ${selected.purchase.paymentMethod}`
+                : ''}
+              {selected.purchase.nfceKey
+                ? ` · NFC-e …${selected.purchase.nfceKey.slice(-6)}`
+                : ''}
+            </span>
             <strong>{formatMoney(selected.purchase.totalCents)}</strong>
           </div>
           <div className="modal-actions">
@@ -244,6 +271,16 @@ function HistoryPage() {
             </button>
           </div>
         </Modal>
+      )}
+
+      {showReceipt && (
+        <ReceiptImport
+          products={products}
+          stores={stores}
+          purchases={purchases}
+          onClose={() => setShowReceipt(false)}
+          onSaved={(result) => void handleSaved(result)}
+        />
       )}
 
       {showFlow && (
