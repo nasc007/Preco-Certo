@@ -123,6 +123,15 @@ vi.mock('../../app/container', () => ({
 
 import ComparatorPage from './index'
 
+async function chooseBasket(optionName: RegExp) {
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: /Lista de compras ou compra lançada:/,
+    }),
+  )
+  fireEvent.click(await screen.findByRole('option', { name: optionName }))
+}
+
 describe('Comparador — selecionar compra lançada', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -156,20 +165,34 @@ describe('Comparador — selecionar compra lançada', () => {
     render(<ComparatorPage />)
     fireEvent.click(await screen.findByRole('tab', { name: /Comparar lista/ }))
 
-    const select = (await screen.findByLabelText(
-      /Lista de compras ou compra lançada/,
-    )) as HTMLSelectElement
+    // Seletor próprio do app (bottom sheet), não o <select> nativo.
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Lista de compras ou compra lançada: Selecione/,
+      }),
+    )
+    expect(screen.getByRole('dialog')).toBeTruthy()
     // Grupos separados: listas de um lado, compras lançadas do outro.
     expect(screen.getByRole('group', { name: 'Minhas listas de compras' })).toBeTruthy()
     expect(
       screen.getByRole('group', { name: 'Compras lançadas (da nota e do histórico)' }),
     ).toBeTruthy()
-    expect(screen.getByRole('option', { name: 'Compras do mês' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Minhas listas de compras' })).toBeTruthy()
     expect(
-      screen.getByRole('option', { name: /Mercado A · 3 itens/ }),
+      screen.getByRole('heading', { name: 'Compras lançadas (da nota e do histórico)' }),
     ).toBeTruthy()
+    expect(screen.getByRole('option', { name: /Compras do mês/ })).toBeTruthy()
 
-    fireEvent.change(select, { target: { value: 'compra:compra-nota' } })
+    fireEvent.click(
+      screen.getByRole('option', { name: /Mercado A.*3 itens.*50,00/ }),
+    )
+    // Selecionar fecha o painel e o botão mostra a seleção atual.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      screen.getByRole('button', {
+        name: /Lista de compras ou compra lançada: Mercado A/,
+      }),
+    ).toBeTruthy()
 
     // Estimativa com o preço real pago: arroz 24,90 + banana 2 kg × 7,99.
     expect(await screen.findByText(/Comparando a cesta da compra/)).toBeTruthy()
@@ -250,10 +273,7 @@ describe('Comparador — selecionar compra lançada', () => {
     })
     render(<ComparatorPage />)
     fireEvent.click(await screen.findByRole('tab', { name: /Comparar lista/ }))
-    const select = (await screen.findByLabelText(
-      /Lista de compras ou compra lançada/,
-    )) as HTMLSelectElement
-    fireEvent.change(select, { target: { value: 'lista:lista-mes' } })
+    await chooseBasket(/Compras do mês/)
 
     // Selo só no mercado completo mais barato; mercado sem preço vira resumo.
     expect(await screen.findByText('Menor custo')).toBeTruthy()
@@ -264,7 +284,13 @@ describe('Comparador — selecionar compra lançada', () => {
     expect(screen.getByRole('heading', { name: /Simular divisão/ })).toBeTruthy()
     expect(screen.getByText(/Estimativa da divisão/)).toBeTruthy()
     // Seletores da divisão só oferecem mercados com cobertura.
+    fireEvent.click(
+      screen.getByRole('button', { name: /Primeiro supermercado:/ }),
+    )
+    expect(screen.getByRole('option', { name: /Mercado A/ })).toBeTruthy()
     expect(screen.queryByRole('option', { name: /Mercado C/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar seletor' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('um só mercado completo: frase corrida com o nome e sem aviso de subtotal', async () => {
@@ -302,10 +328,7 @@ describe('Comparador — selecionar compra lançada', () => {
     })
     render(<ComparatorPage />)
     fireEvent.click(await screen.findByRole('tab', { name: /Comparar lista/ }))
-    const select = (await screen.findByLabelText(
-      /Lista de compras ou compra lançada/,
-    )) as HTMLSelectElement
-    fireEvent.change(select, { target: { value: 'lista:lista-mes' } })
+    await chooseBasket(/Compras do mês/)
 
     expect(
       await screen.findByText(/Só um mercado tem preço para a cesta inteira:/),
@@ -314,6 +337,42 @@ describe('Comparador — selecionar compra lançada', () => {
     // Cesta completa e preços recentes: sem linha de aviso repetindo subtotal.
     expect(screen.queryByText(/Preços mais recentes por mercado/)).toBeNull()
     expect(screen.queryByText(/subtotal parcial não é o total/)).toBeNull()
+  })
+
+  it('seletor marca o selecionado, fecha tocando fora e permite limpar', async () => {
+    render(<ComparatorPage />)
+    fireEvent.click(await screen.findByRole('tab', { name: /Comparar lista/ }))
+    await chooseBasket(/Compras do mês/)
+
+    // Reabrir mostra a lista marcada como selecionada.
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Lista de compras ou compra lançada: Compras do mês/,
+      }),
+    )
+    const selectedOption = await screen.findByRole('option', {
+      name: /Compras do mês/,
+    })
+    expect(selectedOption.getAttribute('aria-selected')).toBe('true')
+    expect(
+      screen.getByRole('option', { name: /Mercado A/ }).getAttribute('aria-selected'),
+    ).toBe('false')
+
+    // Tocar fora (fundo) fecha sem mudar a seleção.
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar seletor tocando fora' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Limpar volta ao estado sem seleção.
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Lista de compras ou compra lançada: Compras do mês/,
+      }),
+    )
+    fireEvent.click(await screen.findByRole('option', { name: 'Limpar seleção' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      await screen.findByText('Escolha uma lista ou compra para comparar'),
+    ).toBeTruthy()
   })
 
   it('estado vazio honesto sem listas nem compras', async () => {

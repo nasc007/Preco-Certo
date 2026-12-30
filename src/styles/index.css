@@ -1483,6 +1483,230 @@ a:focus-visible {
   font: inherit;
 }
 
+/* Seletor próprio do app (bottom sheet), no lugar do <select> nativo. */
+.option-picker-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  border: 1px solid var(--pc-e2e8de);
+  border-radius: 14px;
+  background: var(--pc-ffffff);
+  padding: 0.6rem 0.8rem;
+  color: var(--pc-1c2a23);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option-picker-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.option-picker-trigger:focus-visible,
+.option-picker-option:focus-visible {
+  outline: 2px solid var(--pc-8ba796);
+  outline-offset: 2px;
+}
+
+.option-picker-trigger > svg {
+  flex: 0 0 auto;
+  color: var(--pc-77827a);
+}
+
+.option-picker-trigger-text,
+.option-picker-option-text {
+  display: grid;
+  min-width: 0;
+  gap: 0.12rem;
+}
+
+.option-picker-trigger-text strong,
+.option-picker-option-text strong {
+  overflow: hidden;
+  color: var(--pc-1c2a23);
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option-picker-trigger-text .option-picker-placeholder {
+  color: var(--pc-77827a);
+  font-weight: 700;
+}
+
+.option-picker-trigger-text small,
+.option-picker-option-text small {
+  overflow: hidden;
+  color: var(--pc-77827a);
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option-picker-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: #17291d75;
+  backdrop-filter: blur(3px);
+}
+
+.option-picker-dismiss {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  background: transparent;
+}
+
+.option-picker-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: min(100%, 560px);
+  max-height: min(82dvh, 720px);
+  flex-direction: column;
+  border: 1px solid var(--pc-e8ebe4);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--pc-ffffff);
+  padding: 0.6rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  box-shadow: 0 -18px 60px #10221933;
+}
+
+.option-picker-panel::before {
+  width: 42px;
+  height: 4px;
+  align-self: center;
+  border-radius: 999px;
+  background: var(--pc-dce3d6);
+  content: "";
+}
+
+.option-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0 0.55rem;
+}
+
+.option-picker-header h2 {
+  margin: 0;
+  color: var(--pc-1c2a23);
+  font-size: 0.95rem;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.option-picker-list {
+  display: grid;
+  gap: 0.45rem;
+  overflow-y: auto;
+  padding-bottom: 0.2rem;
+  overscroll-behavior: contain;
+}
+
+.option-picker-group {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.option-picker-group h3 {
+  margin: 0.65rem 0 0.1rem;
+  color: var(--pc-77827a);
+  font-size: 0.64rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.option-picker-option {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  border: 1px solid var(--pc-e8ebe4);
+  border-radius: 15px;
+  background: var(--pc-fbfcfa);
+  padding: 0.65rem 0.85rem;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option-picker-option:active {
+  background: var(--pc-edf3e6);
+}
+
+.option-picker-option-selected {
+  border-color: var(--pc-8ba796);
+  background: var(--pc-edf3e6);
+}
+
+.option-picker-check {
+  display: inline-flex;
+  height: 26px;
+  width: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--pc-174438);
+  color: var(--pc-ffffff);
+}
+
+:root[data-theme="dark"] .option-picker-check {
+  color: #102219;
+}
+
+.option-picker-clear {
+  border-style: dashed;
+}
+
+.option-picker-clear strong {
+  color: var(--pc-536157);
+}
+
+.option-picker-empty {
+  margin: 0;
+  padding: 1rem 0.2rem;
+  color: var(--pc-77827a);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+@media (min-width: 640px) {
+  .option-picker-backdrop {
+    align-items: center;
+    padding: 1rem;
+  }
+
+  .option-picker-panel {
+    border-bottom: 1px solid var(--pc-e8ebe4);
+    border-radius: 22px;
+    padding-bottom: 1rem;
+  }
+
+  .option-picker-panel::before {
+    display: none;
+  }
+}
+
 .price-summary-grid {
   display: grid;
   gap: 0.7rem;

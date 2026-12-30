@@ -4,6 +4,7 @@ import { catalogService, priceService, purchaseService, shoppingListService } fr
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
 import Modal from '../../components/Modal'
+import OptionPicker from '../../components/OptionPicker'
 import PageHeader from '../../components/PageHeader'
 import Tip from '../../components/Tip'
 import type {
@@ -47,14 +48,14 @@ function formatDate(value: string): string {
   }).format(new Date(`${value.slice(0, 10)}T12:00:00`))
 }
 
-function purchaseOptionLabel(entry: PurchaseWithItems): string {
+function purchaseOptionSubtitle(entry: PurchaseWithItems): string {
   const date = new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
   }).format(new Date(entry.purchase.purchasedAt))
   const itemCount = entry.items.length
-  return `${date} · ${entry.purchase.storeNameSnapshot} · ${itemCount} ${itemCount === 1 ? 'item' : 'itens'} · ${formatMoney(entry.purchase.totalCents)}`
+  return `${date} · ${itemCount} ${itemCount === 1 ? 'item' : 'itens'} · ${formatMoney(entry.purchase.totalCents)}`
 }
 
 function freshnessLabel(observation: PriceObservation): string {
@@ -436,30 +437,45 @@ function ComparatorPage() {
       ) : tab === 'product' ? (
         <section className="space-y-4" aria-label="Comparação por produto">
           <div className="comparator-selector-grid">
-            <label className="comparator-select-field">
+            <div className="comparator-select-field">
               <span>Produto</span>
-              <select value={selectedProductId} onChange={(event) => {
-                setSelectedProductId(event.target.value)
-                setSelectedPresentationId('')
-              }}>
-                <option value="">Selecione um produto</option>
-                {availableProducts.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {product.name}{product.brand ? ` — ${product.brand}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="comparator-select-field">
+              <OptionPicker
+                label="Produto"
+                value={selectedProductId}
+                placeholder="Selecione um produto"
+                clearLabel="Limpar seleção"
+                groups={[{
+                  label: 'Produtos',
+                  options: availableProducts.map((product) => ({
+                    value: product.id,
+                    title: product.name,
+                    subtitle: product.brand || product.category?.name,
+                  })),
+                }]}
+                onChange={(value) => {
+                  setSelectedProductId(value)
+                  setSelectedPresentationId('')
+                }}
+              />
+            </div>
+            <div className="comparator-select-field">
               <span>Tamanho da embalagem</span>
-              <select value={selectedPresentationId} onChange={(event) => setSelectedPresentationId(event.target.value)}
-                disabled={!selectedProduct}>
-                <option value="">Selecione o tamanho</option>
-                {selectedProduct?.presentations.map((presentation) => (
-                  <option key={presentation.id} value={presentation.id}>{presentation.label}</option>
-                ))}
-              </select>
-            </label>
+              <OptionPicker
+                label="Tamanho da embalagem"
+                value={selectedPresentationId}
+                placeholder="Selecione o tamanho"
+                clearLabel="Limpar seleção"
+                disabled={!selectedProduct}
+                groups={[{
+                  label: 'Tamanhos',
+                  options: (selectedProduct?.presentations ?? []).map((presentation) => ({
+                    value: presentation.id,
+                    title: presentation.label,
+                  })),
+                }]}
+                onChange={setSelectedPresentationId}
+              />
+            </div>
           </div>
 
           {!selectedProductId ? (
@@ -546,28 +562,34 @@ function ComparatorPage() {
       ) : (
         <section className="space-y-4" aria-label="Comparação de lista">
           <div className="comparator-selector-grid">
-            <label className="comparator-select-field">
+            <div className="comparator-select-field">
               <span>Lista de compras ou compra lançada</span>
-              <select value={selectedBasketId} onChange={(event) => setSelectedBasketId(event.target.value)}>
-                <option value="">Selecione uma lista ou compra</option>
-                {lists.length > 0 && (
-                  <optgroup label="Minhas listas de compras">
-                    {lists.map((list) => (
-                      <option key={list.id} value={`lista:${list.id}`}>{list.name}</option>
-                    ))}
-                  </optgroup>
-                )}
-                {purchases.length > 0 && (
-                  <optgroup label="Compras lançadas (da nota e do histórico)">
-                    {purchases.map((entry) => (
-                      <option key={entry.purchase.id} value={`compra:${entry.purchase.id}`}>
-                        {purchaseOptionLabel(entry)}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </label>
+              <OptionPicker
+                label="Lista de compras ou compra lançada"
+                value={selectedBasketId}
+                placeholder="Selecione uma lista ou compra"
+                clearLabel="Limpar seleção"
+                groups={[
+                  {
+                    label: 'Minhas listas de compras',
+                    options: lists.map((list) => ({
+                      value: `lista:${list.id}`,
+                      title: list.name,
+                      subtitle: 'Lista de compras',
+                    })),
+                  },
+                  {
+                    label: 'Compras lançadas (da nota e do histórico)',
+                    options: purchases.map((entry) => ({
+                      value: `compra:${entry.purchase.id}`,
+                      title: entry.purchase.storeNameSnapshot,
+                      subtitle: purchaseOptionSubtitle(entry),
+                    })),
+                  },
+                ]}
+                onChange={setSelectedBasketId}
+              />
+            </div>
           </div>
 
           {lists.length === 0 && purchases.length === 0 ? (
@@ -738,28 +760,40 @@ function ComparatorPage() {
                   <h2>Simular divisão entre dois supermercados</h2>
                   <p>Para cada item, a simulação escolhe o menor preço compatível entre os dois mercados selecionados.</p>
                   <div className="comparator-selector-grid">
-                    <label className="comparator-select-field">
+                    <div className="comparator-select-field">
                       <span>Primeiro supermercado</span>
-                      <select value={splitFirstStoreId} onChange={(event) => setSplitFirstStoreId(event.target.value)}>
-                        <option value="">Selecione</option>
-                        {comparableEstimates.map((estimate) => (
-                          <option key={estimate.storeId} value={estimate.storeId}>
-                            {estimate.storeName} ({estimate.knownItemCount} de {selectedItems.length})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="comparator-select-field">
+                      <OptionPicker
+                        label="Primeiro supermercado"
+                        value={splitFirstStoreId}
+                        placeholder="Selecione"
+                        groups={[{
+                          label: 'Mercados com preços para esta cesta',
+                          options: comparableEstimates.map((estimate) => ({
+                            value: estimate.storeId,
+                            title: estimate.storeName,
+                            subtitle: `${estimate.knownItemCount} de ${selectedItems.length} itens com preço`,
+                          })),
+                        }]}
+                        onChange={setSplitFirstStoreId}
+                      />
+                    </div>
+                    <div className="comparator-select-field">
                       <span>Segundo supermercado</span>
-                      <select value={splitSecondStoreId} onChange={(event) => setSplitSecondStoreId(event.target.value)}>
-                        <option value="">Selecione</option>
-                        {comparableEstimates.map((estimate) => (
-                          <option key={estimate.storeId} value={estimate.storeId}>
-                            {estimate.storeName} ({estimate.knownItemCount} de {selectedItems.length})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                      <OptionPicker
+                        label="Segundo supermercado"
+                        value={splitSecondStoreId}
+                        placeholder="Selecione"
+                        groups={[{
+                          label: 'Mercados com preços para esta cesta',
+                          options: comparableEstimates.map((estimate) => ({
+                            value: estimate.storeId,
+                            title: estimate.storeName,
+                            subtitle: `${estimate.knownItemCount} de ${selectedItems.length} itens com preço`,
+                          })),
+                        }]}
+                        onChange={setSplitSecondStoreId}
+                      />
+                    </div>
                   </div>
                   {listComparison.split && (
                     <div className="split-estimate-card">
