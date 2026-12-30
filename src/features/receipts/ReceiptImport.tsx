@@ -133,6 +133,7 @@ function ReceiptImport({
   const qrCameraInputRef = useRef<HTMLInputElement>(null)
   const qrGalleryInputRef = useRef<HTMLInputElement>(null)
   const xmlInputRef = useRef<HTMLInputElement>(null)
+  const nextStepRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const cameraSessionRef = useRef<QrCameraSession | null>(null)
 
@@ -158,6 +159,16 @@ function ReceiptImport({
     },
     [],
   )
+
+  // Nota identificada (scanner, foto/galeria do QR ou chave manual): o
+  // cartão de próximo passo aparece no topo e a tela rola até ele, para
+  // a pessoa não ficar parada sem saber onde continua — nada acontece
+  // sozinho depois da leitura, então o próximo toque precisa estar óbvio.
+  useEffect(() => {
+    if (qrInfo) {
+      nextStepRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    }
+  }, [qrInfo])
 
   const [file, setFile] = useState<File | null>(null)
   const [imageUrl, setImageUrl] = useState('')
@@ -729,12 +740,94 @@ function ReceiptImport({
 
       {!parsed && (
         <div className="receipt-step">
-          <InlineNotice kind="success">
-            <strong>Jeito mais fácil:</strong> aponte a câmera do celular para o QR
-            code da nota — ela abre a consulta oficial com a lista de compras; lá,
-            toque em <strong>Imprimir → Salvar como PDF</strong> e importe o PDF
-            aqui embaixo.
-          </InlineNotice>
+          {qrInfo ? (
+            <div className="receipt-next-step" ref={nextStepRef} role="status">
+              <h3 className="receipt-next-step-title">
+                ✅ Nota identificada! (chave terminada em …{qrInfo.key.slice(-6)})
+              </h3>
+              <p className="receipt-next-step-text">
+                <strong>Próximo passo:</strong> abrir a consulta oficial, salvar em
+                PDF e importar aqui. É rapidinho:
+              </p>
+              <ol className="receipt-next-step-list">
+                <li>
+                  Toque em <strong>“Abrir consulta oficial”</strong> — abre em outra
+                  aba e este app fica aqui atrás, esperando.
+                </li>
+                <li>
+                  Na página da nota, toque em <strong>Imprimir → Salvar como PDF</strong>.
+                </li>
+                <li>
+                  Volte para cá e toque em <strong>“Já tenho o PDF — importar”</strong>.
+                </li>
+              </ol>
+              {duplicatePurchase && (
+                <InlineNotice kind="error">
+                  {`Esta nota já foi lançada em ${duplicatePurchase.purchase.storeNameSnapshot}. Se confirmar de novo, a compra fica duplicada.`}
+                </InlineNotice>
+              )}
+              <div className="receipt-next-step-actions">
+                {qrInfo.consultaUrl ? (
+                  <a
+                    className="primary-button receipt-link-button receipt-next-step-primary"
+                    href={qrInfo.consultaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink size={18} aria-hidden="true" />
+                    Abrir consulta oficial
+                  </a>
+                ) : (
+                  <p className="receipt-hint">
+                    Não consegui montar o link da consulta do seu estado. Abra a
+                    consulta da NFC-e da SEFAZ do seu estado, digite a chave da nota,
+                    salve em PDF e importe aqui embaixo.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="secondary-button receipt-next-step-secondary"
+                  onClick={() => xmlInputRef.current?.click()}
+                  disabled={processing}
+                >
+                  <FileUp size={17} aria-hidden="true" />
+                  {processing ? 'Lendo arquivo…' : 'Já tenho o PDF — importar'}
+                </button>
+                {qrInfo.consultaUrl && (
+                  <button
+                    type="button"
+                    className="receipt-next-step-attempt"
+                    onClick={() => void searchSefaz()}
+                    disabled={fetching}
+                  >
+                    <ScanLine size={15} aria-hidden="true" />
+                    {fetching
+                      ? 'Tentando buscar…'
+                      : 'Tentar buscar os itens sozinho (a SEFAZ costuma bloquear)'}
+                  </button>
+                )}
+              </div>
+              <p className="receipt-hint">
+                A chave da nota é enviada só ao site oficial da SEFAZ, e só quando
+                você toca num desses botões. A foto nunca é enviada.
+              </p>
+              {fetchBlocked && (
+                <InlineNotice kind="info">
+                  Como esperado, a SEFAZ bloqueou a busca automática (é uma trava de
+                  segurança dela). Sem problema: siga os 3 passos acima — abrir a
+                  consulta oficial, salvar em PDF e importar aqui. Ou, se preferir,
+                  selecione tudo na página da nota, copie e cole no campo mais abaixo.
+                </InlineNotice>
+              )}
+            </div>
+          ) : (
+            <InlineNotice kind="success">
+              <strong>Jeito mais fácil:</strong> aponte a câmera do celular para o QR
+              code da nota — ela abre a consulta oficial com a lista de compras; lá,
+              toque em <strong>Imprimir → Salvar como PDF</strong> e importe o PDF
+              aqui embaixo.
+            </InlineNotice>
+          )}
           {/* --- PDF/XML da nota (arquivo da consulta oficial) --- */}
           <div className="receipt-qr">
             <h3 className="receipt-section-title">
@@ -932,52 +1025,11 @@ function ReceiptImport({
 
             {qrInfo && (
               <div className="receipt-qr-found">
-                <InlineNotice kind="success">
-                  {`Nota identificada (chave terminada em …${qrInfo.key.slice(-6)}).`}
-                </InlineNotice>
-                {duplicatePurchase && (
-                  <InlineNotice kind="error">
-                    {`Esta nota já foi lançada em ${duplicatePurchase.purchase.storeNameSnapshot}. Se confirmar de novo, a compra fica duplicada.`}
-                  </InlineNotice>
-                )}
                 <p className="receipt-hint">
-                  Ao buscar, a chave da nota é enviada ao site oficial da SEFAZ para
-                  consultar os itens — é a mesma consulta que o QR code abre no navegador.
-                  A foto nunca é enviada. Nada é consultado sem você tocar no botão.
+                  <strong>Outra opção:</strong> em vez de salvar o PDF, selecione tudo
+                  na página da consulta oficial (toque e segure → Selecionar tudo →
+                  Copiar), volte aqui e cole no campo abaixo.
                 </p>
-                <div className="receipt-actions">
-                  {qrInfo.consultaUrl && (
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={() => void searchSefaz()}
-                      disabled={fetching}
-                    >
-                      <ScanLine size={17} aria-hidden="true" />
-                      {fetching ? 'Buscando na SEFAZ…' : 'Buscar itens na SEFAZ'}
-                    </button>
-                  )}
-                  {qrInfo.consultaUrl && (
-                    <a
-                      className="secondary-button receipt-link-button"
-                      href={qrInfo.consultaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <ExternalLink size={16} aria-hidden="true" />
-                      Abrir consulta oficial
-                    </a>
-                  )}
-                </div>
-                {fetchBlocked && (
-                  <InlineNotice kind="info">
-                    A SEFAZ não deixa outro site ler a página da consulta direto (é uma
-                    trava de segurança dela), então os itens não vieram automaticamente.
-                    Faça assim: toque em “Abrir consulta oficial”, espere a nota abrir,
-                    selecione tudo na página (toque e segure → Selecionar tudo → Copiar),
-                    volte aqui e cole no campo abaixo — ou imprima a página em PDF (Imprimir → Salvar como PDF) e use “Importar PDF ou XML da nota”, no topo desta tela.
-                  </InlineNotice>
-                )}
                 <FormField
                   label="Cole aqui o conteúdo da página da SEFAZ (ou o XML da nota)"
                   htmlFor="receipt-pasted"

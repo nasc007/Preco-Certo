@@ -248,11 +248,11 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
       target: { files: [new File(['qr'], 'qr.jpg', { type: 'image/jpeg' })] },
     })
     expect(await screen.findByText(/Nota identificada/)).toBeTruthy()
-    expect(screen.getByText(/chave da nota é enviada ao site oficial da SEFAZ/)).toBeTruthy()
+    expect(screen.getByText(/chave da nota é enviada só ao site oficial da SEFAZ/)).toBeTruthy()
 
     // Busca direta bloqueada (CORS): caminho honesto de abrir e colar.
-    fireEvent.click(screen.getByRole('button', { name: /Buscar itens na SEFAZ/ }))
-    expect(await screen.findByText(/não deixa outro site ler a página/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Tentar buscar os itens sozinho/ }))
+    expect(await screen.findByText(/SEFAZ bloqueou a busca automática/)).toBeTruthy()
     const officialLink = screen.getByRole('link', { name: /Abrir consulta oficial/ })
     expect(officialLink.getAttribute('href')).toBe(FICTIONAL_QR_URL)
     expect(officialLink.getAttribute('target')).toBe('_blank')
@@ -273,6 +273,62 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
     expect(draft.nfceKey).toBe(FICTIONAL_KEY)
     expect(draft.discountCents).toBe(40)
     expect(draft.items).toHaveLength(2)
+  })
+
+  it('após identificar a nota, cartão de próximo passo em destaque com os dois botões e rolagem até ele', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const decodeQr = vi.fn(async () => FICTIONAL_QR_URL)
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={stores}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        decodeQr={decodeQr}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('Tirar foto do QR code da nota com a câmera'), {
+      target: { files: [new File(['qr'], 'qr.jpg', { type: 'image/jpeg' })] },
+    })
+
+    // Cartão de próximo passo visível, com os 3 passos em linguagem simples.
+    expect(await screen.findByText(/Nota identificada!/)).toBeTruthy()
+    expect(
+      screen.getByText(/Próximo passo:/),
+    ).toBeTruthy()
+    expect(screen.getByText(/abrir a consulta oficial, salvar em/)).toBeTruthy()
+    expect(scrollIntoView).toHaveBeenCalled()
+
+    // Botão principal abre a consulta oficial .gov.br em nova aba,
+    // preservando a tela do app atrás.
+    const officialLink = screen.getByRole('link', { name: /Abrir consulta oficial/ })
+    expect(officialLink.getAttribute('href')).toBe(FICTIONAL_QR_URL)
+    expect(officialLink.getAttribute('href')).toContain('.gov.br')
+    expect(officialLink.getAttribute('target')).toBe('_blank')
+    expect(officialLink.getAttribute('rel')).toContain('noopener')
+
+    // Secundário leva direto ao importador de PDF (mesmo input de arquivo).
+    const fileInput = screen.getByLabelText(
+      'Escolher arquivo PDF ou XML da nota fiscal',
+    ) as HTMLInputElement
+    const inputClick = vi.spyOn(fileInput, 'click').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: /Já tenho o PDF — importar/ }))
+    expect(inputClick).toHaveBeenCalledTimes(1)
+
+    // Busca automática continua só como tentativa honesta, sem promessa.
+    expect(
+      screen.getByRole('button', { name: /Tentar buscar os itens sozinho \(a SEFAZ costuma bloquear\)/ }),
+    ).toBeTruthy()
+
+    // As outras opções continuam na tela (nada escondido).
+    expect(screen.getByRole('button', { name: /Importar PDF ou XML da nota/ })).toBeTruthy()
+    expect(screen.getByLabelText(/Cole aqui o conteúdo da página da SEFAZ/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Escanear QR code/ })).toBeTruthy()
+    expect(screen.getByLabelText(/digite\/cole a chave de acesso/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Tirar foto/ })).toBeTruthy()
   })
 
   it('destaca o jeito mais fácil (câmera do celular no QR) e oferece Trocar câmera no scanner', async () => {

@@ -3123,6 +3123,76 @@ a:focus-visible {
   gap: 0.8rem;
 }
 
+/* Cartão de próximo passo após identificar a nota pelo QR/chave:
+   fica no topo, a tela rola até ele e o botão principal é grande,
+   para ninguém ficar parado sem saber onde continua. */
+.receipt-next-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  border: 2px solid var(--pc-205947);
+  border-radius: 16px;
+  background: var(--pc-f7f9f5);
+  padding: 1rem;
+  scroll-margin-top: 0.75rem;
+}
+
+.receipt-next-step-title {
+  margin: 0;
+  color: var(--pc-174438);
+  font-size: 1.05rem;
+  font-weight: 850;
+  line-height: 1.35;
+}
+
+.receipt-next-step-text {
+  margin: 0;
+  color: var(--pc-365044);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.receipt-next-step-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--pc-365044);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.receipt-next-step-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.receipt-next-step-primary,
+.receipt-next-step-secondary {
+  min-height: 54px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.receipt-next-step-attempt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 0;
+  background: transparent;
+  color: var(--pc-64736a);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.35rem;
+}
+
+.receipt-next-step-attempt:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .receipt-link-button {
   display: inline-flex;
   align-items: center;
