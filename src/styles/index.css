@@ -2935,6 +2935,10 @@ a:focus-visible {
   flex: 1 1 200px;
 }
 
+.receipt-actions .secondary-button {
+  flex: 1 1 160px;
+}
+
 .receipt-photo {
   width: 100%;
   max-height: 52dvh;

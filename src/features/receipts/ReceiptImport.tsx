@@ -86,7 +86,8 @@ function ReceiptImport({
 }: ReceiptImportProps) {
   const activeStores = stores.filter((store) => !store.isArchived)
   const activeProducts = products.filter((product) => !product.isArchived)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
+  const galleryInputRef = useRef<HTMLInputElement>(null)
 
   const [file, setFile] = useState<File | null>(null)
   const [imageUrl, setImageUrl] = useState('')
@@ -340,13 +341,31 @@ function ReceiptImport({
 
       {!parsed && (
         <div className="receipt-step">
+          {/* Dois inputs: com capture, o celular abre direto a câmera
+              traseira; sem capture, abre a galeria. Um input só não
+              oferece as duas opções de forma confiável no Android. */}
           <input
-            ref={fileInputRef}
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="receipt-file-input"
+            aria-label="Tirar foto da nota fiscal com a câmera"
+            onChange={(event) => {
+              chooseFile(event.target.files?.[0] ?? null)
+              event.target.value = ''
+            }}
+          />
+          <input
+            ref={galleryInputRef}
             type="file"
             accept="image/*"
             className="receipt-file-input"
-            aria-label="Foto da nota fiscal"
-            onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
+            aria-label="Escolher foto da nota fiscal da galeria"
+            onChange={(event) => {
+              chooseFile(event.target.files?.[0] ?? null)
+              event.target.value = ''
+            }}
           />
           {!file ? (
             <>
@@ -359,10 +378,18 @@ function ReceiptImport({
                 <button
                   type="button"
                   className="primary-button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => cameraInputRef.current?.click()}
                 >
                   <Camera size={17} aria-hidden="true" />
-                  Escolher ou tirar foto da nota
+                  Tirar foto
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => galleryInputRef.current?.click()}
+                >
+                  <ImagePlus size={16} aria-hidden="true" />
+                  Escolher da galeria
                 </button>
               </div>
             </>
@@ -396,10 +423,18 @@ function ReceiptImport({
                   <button
                     type="button"
                     className="secondary-button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => cameraInputRef.current?.click()}
+                  >
+                    <Camera size={16} aria-hidden="true" />
+                    Tirar outra foto
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => galleryInputRef.current?.click()}
                   >
                     <ImagePlus size={16} aria-hidden="true" />
-                    Trocar foto
+                    Escolher da galeria
                   </button>
                   <button type="button" className="primary-button" onClick={() => void readPhoto()}>
                     <ScanLine size={17} aria-hidden="true" />

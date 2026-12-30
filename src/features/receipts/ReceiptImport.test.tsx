@@ -93,7 +93,7 @@ describe('ReceiptImport (foto da nota)', () => {
       />,
     )
 
-    const input = screen.getByLabelText('Foto da nota fiscal')
+    const input = screen.getByLabelText('Escolher foto da nota fiscal da galeria')
     fireEvent.change(input, {
       target: { files: [new File(['foto'], 'nota.jpg', { type: 'image/jpeg' })] },
     })
@@ -143,6 +143,38 @@ describe('ReceiptImport (foto da nota)', () => {
     })
   })
 
+  it('oferece tirar foto (câmera traseira) e escolher da galeria', async () => {
+    const recognize = vi.fn(async () => ({ text: FICTIONAL_TEXT, confidence: 80 }))
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        recognize={recognize}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: /Tirar foto/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Escolher da galeria/ })).toBeTruthy()
+
+    const cameraInput = screen.getByLabelText('Tirar foto da nota fiscal com a câmera')
+    const galleryInput = screen.getByLabelText('Escolher foto da nota fiscal da galeria')
+    expect(cameraInput.getAttribute('accept')).toBe('image/*')
+    expect(cameraInput.getAttribute('capture')).toBe('environment')
+    expect(galleryInput.getAttribute('accept')).toBe('image/*')
+    expect(galleryInput.getAttribute('capture')).toBeNull()
+
+    // Foto vinda da câmera segue para a leitura normalmente.
+    fireEvent.change(cameraInput, {
+      target: { files: [new File(['foto'], 'nota.jpg', { type: 'image/jpeg' })] },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Ler a nota/ }))
+    expect(await screen.findByDisplayValue(/MERCADO EXEMPLO/)).toBeTruthy()
+    expect(recognize).toHaveBeenCalled()
+  })
+
   it('foto ilegível mostra dica e não salva nada', async () => {
     const recognize = vi.fn(async () => ({ text: 'borrado', confidence: 10 }))
     render(
@@ -155,7 +187,7 @@ describe('ReceiptImport (foto da nota)', () => {
         recognize={recognize}
       />,
     )
-    fireEvent.change(screen.getByLabelText('Foto da nota fiscal'), {
+    fireEvent.change(screen.getByLabelText('Escolher foto da nota fiscal da galeria'), {
       target: { files: [new File(['foto'], 'nota.jpg', { type: 'image/jpeg' })] },
     })
     fireEvent.click(await screen.findByRole('button', { name: /Ler a nota/ }))
