@@ -193,9 +193,15 @@ function finalizeItems(
 }
 
 function paymentLabel(raw: string): string | undefined {
-  const text = raw.toLowerCase()
-  if (/cr[ée]dito/.test(text)) return 'Cartão de crédito'
-  if (/d[ée]bito/.test(text)) return 'Cartão de débito'
+  // No PDF da consulta, o texto sai com letras separadas por espaço
+  // ("Cart ã o de D é bito"): comparar sem acentos e sem espaços.
+  const text = raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, '')
+  if (/credito/.test(text)) return 'Cartão de crédito'
+  if (/debito/.test(text)) return 'Cartão de débito'
   if (/pix/.test(text)) return 'Pix'
   if (/dinheiro/.test(text)) return 'Dinheiro'
   if (/vale|ticket|alimenta/.test(text)) return 'Vale'
@@ -358,8 +364,14 @@ export function parseNfcePastedText(text: string): ParsedReceipt {
   const normalized = text.replace(/\u00a0/g, ' ')
   const items: Array<Omit<ReceiptItemDraft, 'needsReview'>> = []
 
+  // Layout DANFE da consulta (texto selecionado ou PDF impresso):
+  // "Descrição (Código: 123 )" — com espaço antes do parêntese — e o
+  // "Vl. Total" pode vir no fim da linha da descrição (PDF, valor
+  // solto depois do preço unitário) ou depois do preço unitário
+  // (texto copiado, valor na linha seguinte). Itens repetidos são
+  // itens distintos da nota: nunca deduplicar linhas iguais aqui.
   const itemPattern =
-    /([^\n]{3,}?)\s*\(C[óo]digo:\s*([\dA-Za-z.-]+)\)\s*Qtde\.?:\s*([\d.,]+)\s*UN:\s*([A-Za-z]+)\s*Vl\.\s*Unit\.?:\s*([\d.,]+)(?:\s*Vl\.\s*Total\s*([\d.,]+))?/gi
+    /([^\n]{3,}?)\s*\(C[óo]digo:\s*([\dA-Za-z.-]+)\s*\)\s*(?:Vl\.\s*Total\s*)?Qtde\.?:\s*([\d.,]+)\s*UN:\s*([A-Za-z]+)\s*Vl\.\s*Unit\.?:\s*([\d.,]+)(?:\s*Vl\.\s*Total)?\s*([\d]{1,3}(?:\.\d{3})*,\d{2})?/gi
   for (const match of normalized.matchAll(itemPattern)) {
     const description = match[1]
       .replace(/^.*?(?:DOCUMENTO AUXILIAR[^\n]*\n)?/i, '')
@@ -384,25 +396,33 @@ export function parseNfcePastedText(text: string): ParsedReceipt {
   }
 
   const lines = normalized.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-  const storeLine = lines.find((line) =>
-    /mercado|hiper|super|atacad|varej|mercearia|emp[óo]rio/i.test(line),
-  )
-  let totalCents: number | undefined
-  let discountCents = 0
-  for (const line of lines) {
-    const values = [...line.matchAll(/-?\d{1,3}(?:\.\d{3})*,\d{2}/g)].map((match) =>
-      moneyToCents(match[0]),
+  // Emitente: a linha logo antes do CNPJ (nem todo mercado tem
+  // "mercado" no nome); sem CNPJ, procura nome típico de mercado.
+  const cnpjIndex = lines.findIndex((line) => /^CNPJ[:\s]/i.test(line))
+  const storeLine =
+    (cnpjIndex > 0 &&
+    !/documento auxiliar|nota fiscal|nfce|nfc-e/i.test(lines[cnpjIndex - 1])
+      ? lines[cnpjIndex - 1]
+      : undefined) ??
+    lines.find((line) => /mercado|hiper|super|atacad|varej|mercearia|emp[óo]rio/i.test(line))
+  // Totais: o valor pode estar na mesma linha do rótulo ou na linha
+  // seguinte ("Valor a pagar R$:\n108,29" no PDF da consulta).
+  const labeledValue = (label: RegExp): number | undefined => {
+    const match = normalized.match(
+      new RegExp(`${label.source}[^\\d-]{0,12}(-?\\d{1,3}(?:\\.\\d{3})*,\\d{2})`, 'i'),
     )
-    if (values.length === 0) continue
-    if (/desconto/i.test(line)) {
-      discountCents = Math.max(discountCents, Math.abs(values[values.length - 1]))
-    } else if (/valor a pagar|valor total|total a pagar/i.test(line)) {
-      totalCents = values[values.length - 1]
-    }
+    return match ? moneyToCents(match[1]) : undefined
   }
-  const dateMatch = normalized.match(
-    /(\d{2})\/(\d{2})\/(\d{4})(?:\s+(?:às\s+)?(\d{2}):(\d{2}))?/,
-  )
+  const discountCents = Math.abs(labeledValue(/descontos?\s*R\$?:?/) ?? 0)
+  const totalCents =
+    labeledValue(/valor a pagar\s*R\$?:?/) ??
+    labeledValue(/total a pagar\s*R\$?:?/) ??
+    labeledValue(/valor total\s*R\$?:?/)
+  const dateMatch =
+    normalized.match(
+      /Emiss[ãa]o:?\s*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(?:às\s+)?(\d{2}):(\d{2}))?/i,
+    ) ??
+    normalized.match(/(\d{2})\/(\d{2})\/(\d{4})(?:\s+(?:às\s+)?(\d{2}):(\d{2}))?/)
 
   return {
     ...(storeLine ? { storeName: cleanStoreName(storeLine) } : {}),

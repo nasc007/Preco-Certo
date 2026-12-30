@@ -16,7 +16,7 @@ As informações digitadas ficam no aparelho da pessoa usuária, no navegador ou
 - preços anotados, datas, compras realizadas e gastos;
 - preferências simples, como tema claro/escuro, dicas dispensadas e avisos já vistos.
 
-O aplicativo não pede nome, e-mail, telefone, localização, contatos ou dados de pagamento. A câmera/galeria só é usada se a pessoa escolher lançar uma compra da nota fiscal: a foto e o QR code são lidos no próprio aparelho, não são enviados para servidor nenhum e não ficam guardados no aplicativo — só entram os itens conferidos e confirmados. Na primeira leitura da foto, os arquivos do leitor de notas são baixados deste site e ficam em cache para funcionar offline depois. Senhas e informações sensíveis não devem ser escritas nas observações ou nos nomes dos mercados.
+O aplicativo não pede nome, e-mail, telefone, localização, contatos ou dados de pagamento. A câmera/galeria só é usada se a pessoa escolher lançar uma compra da nota fiscal: a foto, o QR code e o arquivo da nota (PDF ou XML da consulta) são lidos no próprio aparelho, não são enviados para servidor nenhum e não ficam guardados no aplicativo — só entram os itens conferidos e confirmados. Na primeira leitura da foto ou do PDF, os arquivos do leitor são baixados deste site e ficam em cache para funcionar offline depois. Senhas e informações sensíveis não devem ser escritas nas observações ou nos nomes dos mercados.
 
 ## Finalidade
 

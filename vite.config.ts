@@ -51,11 +51,20 @@ function ocrAssetFiles(): Array<{ url: string; filePath: string }> {
   ]
 }
 
+function pdfAssetFiles(): Array<{ url: string; filePath: string }> {
+  const pdfDir = dirname(require.resolve('pdfjs-dist/package.json'))
+  return [
+    { url: 'pdf/pdf.worker.min.mjs', filePath: join(pdfDir, 'build/pdf.worker.min.mjs') },
+  ]
+}
+
 function ocrAssetsPlugin(): Plugin {
   return {
     name: 'preco-certo-ocr-assets',
     configureServer(server) {
-      const files = new Map(ocrAssetFiles().map((file) => [`/${file.url}`, file.filePath]))
+      const files = new Map(
+        [...ocrAssetFiles(), ...pdfAssetFiles()].map((file) => [`/${file.url}`, file.filePath]),
+      )
       server.middlewares.use((request, response, next) => {
         const filePath = request.url ? files.get(request.url.split('?')[0]) : undefined
         if (!filePath) return next()
@@ -67,7 +76,7 @@ function ocrAssetsPlugin(): Plugin {
       })
     },
     generateBundle() {
-      for (const file of ocrAssetFiles()) {
+      for (const file of [...ocrAssetFiles(), ...pdfAssetFiles()]) {
         this.emitFile({
           type: 'asset',
           fileName: file.url,
@@ -94,12 +103,18 @@ function serviceWorkerPlugin(): Plugin {
         .filter((fileName) => /\.(?:html|js|css)$/.test(fileName))
         // Arquivos do OCR não entram no precache: baixam sob demanda e
         // ficam no cache de runtime depois do primeiro uso.
-        .filter((fileName) => !fileName.startsWith('ocr/'))
+        .filter(
+          (fileName) =>
+            !fileName.startsWith('ocr/') &&
+            !fileName.startsWith('pdf/') &&
+            // Leitor de PDF (pdf.js) baixa sob demanda, como o OCR.
+            !/pdfjs/.test(fileName),
+        )
         .sort()
       const precacheUrls = ['./', 'index.html', ...bundleFiles, ...PUBLIC_PRECACHE]
       const hash = createHash('sha256')
       for (const item of Object.values(bundle)) {
-        if (item.fileName.startsWith('ocr/')) continue
+        if (item.fileName.startsWith('ocr/') || item.fileName.startsWith('pdf/')) continue
         hash.update(item.fileName)
         hash.update(item.type === 'chunk' ? item.code : String(item.source))
       }
@@ -119,4 +134,12 @@ export default defineConfig(({ command }) => ({
   // publicação no GitHub Pages (/Preco-Certo/).
   base: command === 'serve' ? '/' : process.env.VITE_BASE_PATH || './',
   plugins: [react(), tailwindcss(), ocrAssetsPlugin(), serviceWorkerPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: (id: string) =>
+          id.includes('pdfjs-dist') ? 'pdfjs' : undefined,
+      },
+    },
+  },
 }))

@@ -66,6 +66,69 @@ const FICTIONAL_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <pag><detPag><tPag>04</tPag><vPag>32.70</vPag></detPag></pag>
 </infNFe></NFe></nfeProc>`
 
+
+// Texto fictício no layout DANFE da consulta SC (selecionar tudo e
+// copiar): emitente sem "mercado" no nome, espaço antes do parêntese
+// do código, item repetido, quantidade maior que 1, pagamento colado
+// no valor e chave em grupos.
+const FICTIONAL_CONSULTA_TEXT = `
+NFC-e
+DOCUMENTO AUXILIAR DA NOTA FISCAL DE CONSUMIDOR ELETRÔNICA
+Distribuidora Exemplo Ltda
+CNPJ: 11.222.333/0001-81
+Rua das Flores, 100 , 0 , , Centro , Blumenau , SC
+Filtrar itens...
+Suco Exemplo 1l (Código: 1000001 )
+Qtde.:1  UN: UN  Vl. Unit.:   9,99 \tVl. Total
+9,99
+Suco Exemplo 1l (Código: 1000001 )
+Qtde.:1  UN: UN  Vl. Unit.:   9,99 \tVl. Total
+9,99
+Agua Exemplo 500ml (Código: 1000002 )
+Qtde.:12  UN: UN  Vl. Unit.:   1,50 \tVl. Total
+18,00
+Qtd. total de itens:3
+Valor total R$:37,98
+Descontos R$:2,00
+Valor a pagar R$:35,98
+Forma de pagamento:Valor pago R$:
+Cartão de Débito35,98
+Troco0,00
+EMISSÃO NORMAL
+Número: 123 Série: 1 Emissão: 10/01/2027 18:30:05 - Via Consumidor
+Chave de acesso:
+${FICTIONAL_KEY.replace(/(\d{4})(?=\d)/g, '$1 ')}
+Consumidor não identificado
+`
+
+// Mesmo conteúdo como sai do PDF impresso da consulta (linhas
+// reconstruídas por posição): "Vl. Total" no fim da linha da
+// descrição, valor total solto depois do preço unitário, "Valor a
+// pagar" com o valor na linha seguinte e pagamento com letras
+// separadas por espaço.
+const FICTIONAL_CONSULTA_PDF_TEXT = `
+Distribuidora Exemplo Ltda
+CNPJ: 11.222.333/0001-81
+Rua das Flores, 100 , 0 , , Centro , Blumenau , SC
+Suco Exemplo 1l (Código: 1000001 ) Vl. Total
+Qtde.: 1 UN: UN Vl. Unit.: 9,99 9,99
+Suco Exemplo 1l (Código: 1000001 ) Vl. Total
+Qtde.: 1 UN: UN Vl. Unit.: 9,99 9,99
+Agua Exemplo 500ml (Código: 1000002 ) Vl. Total
+Qtde.: 12 UN: UN Vl. Unit.: 1,50 18,00
+Qtd. total de itens: 3
+Valor total R$: 37,98
+Descontos R$: 2,00
+Valor a pagar R$:
+35,98
+Forma de pagamento: Valor pago R$:
+Cart ã o de D é bito 35,98
+Troco 0,00
+Número: 123 Série: 1 Emissão: 10/01/2027 18:30:05 - Via Consumidor
+Chave de acesso:
+${FICTIONAL_KEY.replace(/(\d{4})(?=\d)/g, '$1 ')}
+`
+
 describe('parseNfceQrContent', () => {
   it('lê a URL do QR code oficial e extrai a chave', () => {
     const info = parseNfceQrContent(FICTIONAL_QR_URL)
@@ -145,6 +208,26 @@ describe('parseNfceConsultaContent', () => {
     expect(receipt.totalCents).toBe(3270)
     expect(receipt.paymentMethod).toBe('Cartão de débito')
     expect(receipt.nfceKey).toBe(FICTIONAL_KEY)
+  })
+
+
+  it.each([
+    ['texto selecionado', () => FICTIONAL_CONSULTA_TEXT],
+    ['texto do PDF impresso', () => FICTIONAL_CONSULTA_PDF_TEXT],
+  ])('lê o layout DANFE da consulta SC (%s) sem deduplicar item repetido', (_label, getText) => {
+    const receipt = parseNfceConsultaContent(getText())
+    expect(receipt.storeName).toContain('Distribuidora Exemplo')
+    expect(receipt.purchasedAt).toBe('2027-01-10T18:30')
+    expect(receipt.items).toHaveLength(3)
+    expect(receipt.items[0]).toMatchObject({ quantity: 1, unitPriceCents: 999, totalCents: 999 })
+    expect(receipt.items[1]).toMatchObject({ quantity: 1, unitPriceCents: 999, totalCents: 999 })
+    expect(receipt.items[2]).toMatchObject({ quantity: 12, unitPriceCents: 150, totalCents: 1800 })
+    expect(receipt.discountCents).toBe(200)
+    expect(receipt.totalCents).toBe(3598)
+    expect(receipt.paymentMethod).toBe('Cartão de débito')
+    expect(receipt.nfceKey).toBe(FICTIONAL_KEY)
+    const sum = receipt.items.reduce((acc, item) => acc + item.totalCents, 0)
+    expect(sum - receipt.discountCents).toBe(receipt.totalCents)
   })
 
   it('conteúdo sem itens retorna lista vazia (nada inventado)', () => {

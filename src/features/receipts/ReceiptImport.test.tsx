@@ -335,7 +335,30 @@ const FICTIONAL_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <pag><detPag><tPag>04</tPag><vPag>32.70</vPag></detPag></pag>
 </infNFe></NFe></nfeProc>`
 
-describe('ReceiptImport (XML da nota)', () => {
+
+const FICTIONAL_PDF_TEXT = `
+Distribuidora Exemplo Ltda
+CNPJ: 11.222.333/0001-81
+Rua das Flores, 100 , 0 , , Centro , Blumenau , SC
+Suco Exemplo 1l (Código: 1000001 ) Vl. Total
+Qtde.: 1 UN: UN Vl. Unit.: 9,99 9,99
+Suco Exemplo 1l (Código: 1000001 ) Vl. Total
+Qtde.: 1 UN: UN Vl. Unit.: 9,99 9,99
+Agua Exemplo 500ml (Código: 1000002 ) Vl. Total
+Qtde.: 12 UN: UN Vl. Unit.: 1,50 18,00
+Qtd. total de itens: 3
+Valor total R$: 37,98
+Descontos R$: 2,00
+Valor a pagar R$:
+35,98
+Forma de pagamento: Valor pago R$:
+Cart ã o de D é bito 35,98
+Número: 123 Série: 1 Emissão: 10/01/2027 18:30:05 - Via Consumidor
+Chave de acesso:
+${FICTIONAL_KEY.replace(/(\d{4})(?=\d)/g, '$1 ')}
+`
+
+describe('ReceiptImport (PDF/XML da nota)', () => {
   beforeEach(() => {
     cleanup()
     vi.clearAllMocks()
@@ -366,10 +389,11 @@ describe('ReceiptImport (XML da nota)', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: /Importar XML da nota/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Importar PDF ou XML da nota/ })).toBeTruthy()
     expect(screen.getByText(/O app não baixa sozinho da SEFAZ/)).toBeTruthy()
-    const input = screen.getByLabelText('Escolher arquivo XML da nota fiscal')
+    const input = screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal')
     expect(input.getAttribute('accept')).toContain('.xml')
+    expect(input.getAttribute('accept')).toContain('.pdf')
 
     fireEvent.change(input, {
       target: {
@@ -402,7 +426,7 @@ describe('ReceiptImport (XML da nota)', () => {
         onSaved={vi.fn()}
       />,
     )
-    fireEvent.change(screen.getByLabelText('Escolher arquivo XML da nota fiscal'), {
+    fireEvent.change(screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal'), {
       target: {
         files: [
           new File(['<outraCoisa><valor>10</valor></outraCoisa>'], 'arquivo.xml', {
@@ -434,12 +458,95 @@ describe('ReceiptImport (XML da nota)', () => {
         onSaved={vi.fn()}
       />,
     )
-    fireEvent.change(screen.getByLabelText('Escolher arquivo XML da nota fiscal'), {
+    fireEvent.change(screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal'), {
       target: {
         files: [new File([FICTIONAL_XML], 'nota.xml', { type: 'application/xml' })],
       },
     })
     expect(await screen.findByText(/já foi lançada em Mercado Exemplo/)).toBeTruthy()
+    expect(finalize).not.toHaveBeenCalled()
+  })
+
+  it('importa o PDF da consulta, mostra prévia e confirma com a chave guardada', async () => {
+    const onSaved = vi.fn()
+    const extractPdf = vi.fn(async () => FICTIONAL_PDF_TEXT)
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={stores}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+        extractPdf={extractPdf}
+      />,
+    )
+    expect(screen.getByText(/Imprimir → Salvar como PDF/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal'), {
+      target: {
+        files: [new File(['%PDF-ficticio'], 'consulta.pdf', { type: 'application/pdf' })],
+      },
+    })
+    expect(await screen.findByDisplayValue(/Distribuidora Exemplo/)).toBeTruthy()
+    expect(screen.getAllByDisplayValue('Suco Exemplo 1l')).toHaveLength(2)
+    expect(screen.getByDisplayValue('Agua Exemplo 500ml')).toBeTruthy()
+    expect(screen.getByText(/soma dos itens bate com o total da nota/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar compra/ }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const draft = finalize.mock.calls[0][0]
+    expect(draft.nfceKey).toBe(FICTIONAL_KEY)
+    expect(draft.discountCents).toBe(200)
+    expect(draft.paymentMethod).toBe('Cartão de débito')
+    expect(draft.items).toHaveLength(3)
+    expect(draft.notes).toMatch(/PDF da consulta/)
+  })
+
+  it('PDF sem texto extraível é recusado com dica de selecionar e colar', async () => {
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        extractPdf={vi.fn(async () => '   \n  ')}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal'), {
+      target: {
+        files: [new File(['%PDF-foto'], 'foto.pdf', { type: 'application/pdf' })],
+      },
+    })
+    expect(await screen.findByText(/não tem texto para ler/)).toBeTruthy()
+    expect(screen.getByText(/selecione tudo na página, copie e cole/)).toBeTruthy()
+    expect(finalize).not.toHaveBeenCalled()
+  })
+
+  it('PDF de nota já lançada avisa duplicidade pela chave na prévia', async () => {
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[
+          {
+            purchase: {
+              id: 'p1',
+              storeNameSnapshot: 'Distribuidora Exemplo',
+              nfceKey: FICTIONAL_KEY,
+            },
+            items: [],
+          } as never,
+        ]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        extractPdf={vi.fn(async () => FICTIONAL_PDF_TEXT)}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal'), {
+      target: {
+        files: [new File(['%PDF-ficticio'], 'consulta.pdf', { type: 'application/pdf' })],
+      },
+    })
+    expect(await screen.findByText(/já foi lançada em Distribuidora Exemplo/)).toBeTruthy()
     expect(finalize).not.toHaveBeenCalled()
   })
 })

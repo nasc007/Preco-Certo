@@ -40,6 +40,7 @@ import {
   recognizeReceiptPhoto,
   type ReceiptOcrProgress,
 } from '../../infrastructure/ocr/receipt-ocr'
+import { extractPdfText } from '../../infrastructure/pdf/nfce-pdf'
 import {
   decodeQrFromPhoto,
   startQrCameraScan,
@@ -73,6 +74,8 @@ interface ReceiptImportProps {
   decodeQr?: typeof decodeQrFromPhoto
   /** Injetável para teste; em produção tenta buscar na SEFAZ. */
   fetchConsulta?: typeof fetchNfceConsulta
+  /** Injetável para teste; em produção extrai o texto do PDF no aparelho. */
+  extractPdf?: typeof extractPdfText
 }
 
 const unitOptions: Array<{ value: PlannedUnit; label: string }> = [
@@ -110,6 +113,7 @@ function ReceiptImport({
   recognize = recognizeReceiptPhoto,
   decodeQr = decodeQrFromPhoto,
   fetchConsulta = fetchNfceConsulta,
+  extractPdf = extractPdfText,
 }: ReceiptImportProps) {
   const activeStores = stores.filter((store) => !store.isArchived)
   const activeProducts = products.filter((product) => !product.isArchived)
@@ -347,34 +351,53 @@ function ReceiptImport({
   }
 
   /**
-   * Importa o arquivo XML da NFC-e baixado da consulta oficial da
-   * SEFAZ (ou .txt/.html salvos da página). O arquivo é lido só neste
-   * aparelho; o app não baixa nada sozinho da SEFAZ.
+   * Importa o arquivo da nota: PDF impresso da consulta oficial
+   * (caminho que funciona quando a SEFAZ não deixa baixar o XML sem
+   * certificado), XML quando a UF oferece, ou .txt/.html salvos da
+   * página. O arquivo é lido só neste aparelho; o app não baixa nada
+   * sozinho da SEFAZ.
    */
-  const readXmlFile = async (xmlFile: File | null) => {
-    if (!xmlFile) return
+  const readNoteFile = async (noteFile: File | null) => {
+    if (!noteFile) return
     setError('')
-    if (xmlFile.size > 5 * 1024 * 1024) {
+    if (noteFile.size > 10 * 1024 * 1024) {
       setError(
-        'Esse arquivo é grande demais para ser o XML de uma nota (mais de 5 MB). Confira se escolheu o arquivo certo.',
+        'Esse arquivo é grande demais para ser uma nota (mais de 10 MB). Confira se escolheu o arquivo certo.',
       )
       return
     }
+    const isPdf =
+      noteFile.type === 'application/pdf' || /\.pdf$/i.test(noteFile.name)
     setProcessing(true)
     try {
-      const content = await xmlFile.text()
+      const content = isPdf ? await extractPdf(noteFile) : await noteFile.text()
+      if (isPdf && content.replace(/\s/g, '').length < 40) {
+        setError(
+          'Esse PDF não tem texto para ler (parece foto ou imagem da página). Na consulta oficial da SEFAZ, use Imprimir → Salvar como PDF, ou selecione tudo na página, copie e cole no campo abaixo.',
+        )
+        return
+      }
       const receipt = parseNfceConsultaContent(content)
       if (receipt.items.length === 0) {
         setError(
-          'Esse arquivo não parece ser o XML de uma NFC-e: não encontrei os itens da nota nele. Baixe o XML na consulta oficial da SEFAZ (opção de download do XML da nota, quando o estado oferece) e importe o arquivo .xml salvo no celular.',
+          isPdf
+            ? 'Não encontrei os itens nesse PDF. Confira se é o PDF impresso da consulta da nota (Imprimir → Salvar como PDF na página oficial da SEFAZ) — ou selecione tudo na página, copie e cole no campo abaixo.'
+            : 'Esse arquivo não parece ser o XML de uma NFC-e: não encontrei os itens da nota nele. Se o seu estado não deixa baixar o XML, imprima a consulta em PDF (Imprimir → Salvar como PDF) e importe o PDF aqui.',
         )
         return
       }
       if (!receipt.nfceKey && qrInfo) receipt.nfceKey = qrInfo.key
-      applyReceipt(receipt, 'Lançada do arquivo XML da NFC-e.')
+      applyReceipt(
+        receipt,
+        isPdf
+          ? 'Lançada do PDF da consulta da NFC-e.'
+          : 'Lançada do arquivo XML da NFC-e.',
+      )
     } catch {
       setError(
-        'Não consegui ler esse arquivo. Confira se é o .xml da nota baixado da consulta oficial da SEFAZ e tente de novo.',
+        isPdf
+          ? 'Não consegui ler esse PDF neste aparelho. Na primeira vez é preciso internet para baixar o leitor de PDF; depois ele fica salvo e funciona offline. Confira a conexão e tente de novo — ou selecione tudo na página da SEFAZ, copie e cole no campo abaixo.'
+          : 'Não consegui ler esse arquivo. Confira se é o .xml da nota baixado da consulta oficial da SEFAZ e tente de novo.',
       )
     } finally {
       setProcessing(false)
@@ -526,7 +549,7 @@ function ReceiptImport({
   return (
     <Modal
       title="Lançar da nota fiscal"
-      description="Importe o XML da nota, use o QR code ou a foto do cupom. Nada é salvo antes de você conferir e confirmar."
+      description="Importe o PDF ou o XML da nota, use o QR code ou a foto do cupom. Nada é salvo antes de você conferir e confirmar."
       onClose={onClose}
       width="large"
     >
@@ -538,33 +561,35 @@ function ReceiptImport({
 
       {!parsed && (
         <div className="receipt-step">
-          {/* --- XML da nota (arquivo baixado da SEFAZ) --- */}
+          {/* --- PDF/XML da nota (arquivo da consulta oficial) --- */}
           <div className="receipt-qr">
             <h3 className="receipt-section-title">
-              <FileUp size={17} aria-hidden="true" /> XML da nota (recomendado)
+              <FileUp size={17} aria-hidden="true" /> PDF ou XML da nota (recomendado)
             </h3>
             <p className="receipt-hint">
-              Se você já tem o arquivo XML da nota no celular, importe aqui: mercado,
-              itens, preços e total vêm exatos, sem depender de ler foto nem QR code. O
-              arquivo é lido só neste aparelho.
+              Importe o arquivo da nota aqui: mercado, itens, preços e total vêm
+              exatos, sem depender de ler foto nem QR code. O arquivo é lido só neste
+              aparelho.
             </p>
             <p className="receipt-hint">
-              <strong>Onde baixar:</strong> abra a consulta oficial da SEFAZ pelo QR
-              code ou pela chave da nota (abaixo) e, na página da nota, use a opção de
-              download do XML quando o seu estado oferecer; salve o arquivo no celular
-              e volte aqui para importar. O app não baixa sozinho da SEFAZ — o
-              navegador não deixa outro site ler a página dela, e não há servidor por
-              trás do Preço Certo. Quem baixa é você, na página oficial; o app só lê o
-              arquivo já salvo.
+              <strong>Como conseguir o arquivo:</strong> abra a consulta oficial da
+              SEFAZ pelo QR code ou pela chave da nota (abaixo) e, na página da nota,
+              toque em <strong>Imprimir → Salvar como PDF</strong> — esse caminho
+              funciona mesmo quando o estado não deixa baixar o XML sem certificado.
+              Se o seu estado oferecer o download do XML, ele também é aceito aqui.
+              Outra opção: selecionar tudo na página, copiar e colar no campo do QR
+              code, abaixo. O app não baixa sozinho da SEFAZ — o navegador não deixa
+              outro site ler a página dela, e não há servidor por trás do Preço Certo.
+              Quem salva é você, na página oficial; o app só lê o arquivo já salvo.
             </p>
             <input
               ref={xmlInputRef}
               type="file"
-              accept=".xml,.txt,.html,.htm,application/xml,text/xml,text/plain,text/html"
+              accept=".pdf,.xml,.txt,.html,.htm,application/pdf,application/xml,text/xml,text/plain,text/html"
               className="receipt-file-input"
-              aria-label="Escolher arquivo XML da nota fiscal"
+              aria-label="Escolher arquivo PDF ou XML da nota fiscal"
               onChange={(event) => {
-                void readXmlFile(event.target.files?.[0] ?? null)
+                void readNoteFile(event.target.files?.[0] ?? null)
                 event.target.value = ''
               }}
             />
@@ -576,7 +601,7 @@ function ReceiptImport({
                 disabled={processing}
               >
                 <FileUp size={17} aria-hidden="true" />
-                {processing ? 'Lendo arquivo…' : 'Importar XML da nota'}
+                {processing ? 'Lendo arquivo…' : 'Importar PDF ou XML da nota'}
               </button>
             </div>
           </div>
@@ -736,7 +761,7 @@ function ReceiptImport({
                     trava de segurança dela), então os itens não vieram automaticamente.
                     Faça assim: toque em “Abrir consulta oficial”, espere a nota abrir,
                     selecione tudo na página (toque e segure → Selecionar tudo → Copiar),
-                    volte aqui e cole no campo abaixo. Se a página oferecer baixar o XML da nota, melhor ainda: baixe o arquivo e use “Importar XML da nota”, no topo desta tela.
+                    volte aqui e cole no campo abaixo — ou imprima a página em PDF (Imprimir → Salvar como PDF) e use “Importar PDF ou XML da nota”, no topo desta tela.
                   </InlineNotice>
                 )}
                 <FormField

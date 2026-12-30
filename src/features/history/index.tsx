@@ -111,7 +111,7 @@ function HistoryPage() {
             onClick={() => setShowReceipt(true)}
           >
             <QrCode size={17} aria-hidden="true" />
-            Lançar da nota (XML/QR/foto)
+            Lançar da nota (PDF/XML/QR/foto)
           </button>
           <button
             type="button"
