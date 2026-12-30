@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PurchaseWithItems, Store } from '../entities/catalog'
 import { compareShoppingListPrices } from './price-comparison'
 import {
+  basketItemsFromPurchase,
   listItemDraftsFromPurchase,
   mergePriceObservations,
   observationsFromPurchases,
@@ -152,6 +153,25 @@ describe('preços pagos em compras na comparação', () => {
     expect(drafts[1]).toMatchObject({ plannedQuantity: 2, plannedUnit: 'kg' })
     expect(drafts[2].productId).toBeUndefined()
     expect(drafts.every((draft) => !('unitPriceCents' in draft))).toBe(true)
+  })
+
+  it('cesta virtual da compra importada estima com preço pago e cobertura, sem lista', () => {
+    const basket = basketItemsFromPurchase(importedPurchase)
+    expect(basket).toHaveLength(3)
+    expect(basket.every((item) => item.listId === 'compra:compra-nota')).toBe(true)
+    expect(basket[1]).toMatchObject({ plannedQuantity: 2, plannedUnit: 'kg' })
+    expect(basket[2].productId).toBeUndefined()
+    const result = compareShoppingListPrices(
+      basket,
+      observationsFromPurchases([importedPurchase]),
+      [store('mercado-a'), store('mercado-b')],
+    )
+    const estimateA = result.estimates.find((estimate) => estimate.storeId === 'mercado-a')
+    expect(estimateA).toMatchObject({
+      estimatedTotalCents: 4088,
+      knownItemCount: 2,
+      unknownItemCount: 1,
+    })
   })
 
   it('nome sugerido aponta para o mês seguinte ao da compra', () => {

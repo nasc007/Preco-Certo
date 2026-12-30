@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarClock, History, Plus, Scale, ShoppingBasket, TrendingDown } from 'lucide-react'
-import { catalogService, priceService, shoppingListService } from '../../app/container'
+import { CalendarClock, ClipboardList, History, Plus, ReceiptText, Scale, ShoppingBasket, TrendingDown } from 'lucide-react'
+import { catalogService, priceService, purchaseService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
+import Modal from '../../components/Modal'
 import PageHeader from '../../components/PageHeader'
 import Tip from '../../components/Tip'
 import type {
@@ -12,6 +13,7 @@ import type {
   PriceComparison,
   PriceObservation,
   PriceObservationDraft,
+  PurchaseWithItems,
   ShoppingList,
   ShoppingListItem,
   Store,
@@ -21,7 +23,11 @@ import {
   getPriceFreshness,
   priceCentsPerBaseUnit,
 } from '../../domain/services/price-comparison'
-import type { PurchasePriceSummary } from '../../domain/services/purchase-prices'
+import {
+  basketItemsFromPurchase,
+  suggestedListNameFromPurchase,
+  type PurchasePriceSummary,
+} from '../../domain/services/purchase-prices'
 import PriceForm from '../prices/PriceForm'
 
 type ViewTab = 'product' | 'list'
@@ -39,6 +45,16 @@ function formatDate(value: string): string {
     month: 'short',
     year: 'numeric',
   }).format(new Date(`${value.slice(0, 10)}T12:00:00`))
+}
+
+function purchaseOptionLabel(entry: PurchaseWithItems): string {
+  const date = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date(entry.purchase.purchasedAt))
+  const itemCount = entry.items.length
+  return `${date} · ${entry.purchase.storeNameSnapshot} · ${itemCount} ${itemCount === 1 ? 'item' : 'itens'} · ${formatMoney(entry.purchase.totalCents)}`
 }
 
 function freshnessLabel(observation: PriceObservation): string {
@@ -59,11 +75,17 @@ function ComparatorPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [stores, setStores] = useState<Store[]>([])
   const [lists, setLists] = useState<ShoppingList[]>([])
+  const [purchases, setPurchases] = useState<PurchaseWithItems[]>([])
   const [selectedProductId, setSelectedProductId] = useState('')
   const [selectedPresentationId, setSelectedPresentationId] = useState('')
   const [productComparison, setProductComparison] = useState<PriceComparison>()
   const [productLoading, setProductLoading] = useState(false)
-  const [selectedListId, setSelectedListId] = useState('')
+  // Cesta selecionada: "lista:<id>" ou "compra:<id>" (compra lançada da
+  // nota/histórico comparada direto, sem virar lista de verdade).
+  const [selectedBasketId, setSelectedBasketId] = useState('')
+  const [creatingListFor, setCreatingListFor] = useState<PurchaseWithItems | null>(null)
+  const [newListName, setNewListName] = useState('')
+  const [savingList, setSavingList] = useState(false)
   const [selectedItems, setSelectedItems] = useState<ShoppingListItem[]>([])
   const [listComparison, setListComparison] = useState<ListComparison>()
   const [splitFirstStoreId, setSplitFirstStoreId] = useState('')
@@ -79,12 +101,13 @@ function ComparatorPage() {
     setErrorMessage('')
     setLoading(true)
     try {
-      const [nextProducts, nextCategories, nextStores, nextLists, nextSummary] =
+      const [nextProducts, nextCategories, nextStores, nextLists, nextPurchases, nextSummary] =
         await Promise.all([
           catalogService.listProducts({ status: 'all' }),
           catalogService.listCategories('all'),
           catalogService.listStores({ status: 'all' }),
           shoppingListService.list({ status: 'active' }),
+          purchaseService.list(),
           priceService.purchasePriceSummary(),
         ])
       setPurchaseSummary(nextSummary)
@@ -92,6 +115,7 @@ function ComparatorPage() {
       setCategories(nextCategories)
       setStores(nextStores)
       setLists(nextLists)
+      setPurchases(nextPurchases)
       if (!splitFirstStoreId && nextStores[0]) setSplitFirstStoreId(nextStores[0].id)
       if (!splitSecondStoreId && nextStores[1]) setSplitSecondStoreId(nextStores[1].id)
     } catch (error) {
@@ -110,6 +134,9 @@ function ComparatorPage() {
     (presentation) => presentation.id === selectedPresentationId,
   )
   const activeStores = useMemo(() => stores.filter((store) => !store.isArchived), [stores])
+  const selectedPurchase = selectedBasketId.startsWith('compra:')
+    ? purchases.find((entry) => entry.purchase.id === selectedBasketId.slice('compra:'.length))
+    : undefined
 
   useEffect(() => {
     let active = true
@@ -145,15 +172,23 @@ function ComparatorPage() {
 
   useEffect(() => {
     let active = true
-    async function loadSelectedList() {
-      if (!selectedListId) {
+    async function loadSelectedBasket() {
+      if (!selectedBasketId) {
         setSelectedItems([])
         setListComparison(undefined)
         return
       }
+      if (selectedBasketId.startsWith('compra:')) {
+        // Cesta virtual da compra: só leitura, nenhuma lista é criada.
+        const entry = purchases.find(
+          (candidate) => candidate.purchase.id === selectedBasketId.slice('compra:'.length),
+        )
+        setSelectedItems(entry ? basketItemsFromPurchase(entry) : [])
+        return
+      }
       setListLoading(true)
       try {
-        const result = await shoppingListService.getById(selectedListId)
+        const result = await shoppingListService.getById(selectedBasketId.slice('lista:'.length))
         if (active) setSelectedItems(result?.items ?? [])
       } catch (error) {
         if (active) setNotice({
@@ -164,16 +199,16 @@ function ComparatorPage() {
         if (active) setListLoading(false)
       }
     }
-    void loadSelectedList()
+    void loadSelectedBasket()
     return () => {
       active = false
     }
-  }, [selectedListId])
+  }, [selectedBasketId, purchases])
 
   useEffect(() => {
     let active = true
     async function compareList() {
-      if (!selectedListId || selectedItems.length === 0) {
+      if (!selectedBasketId || selectedItems.length === 0) {
         setListComparison(undefined)
         return
       }
@@ -200,7 +235,7 @@ function ComparatorPage() {
     return () => {
       active = false
     }
-  }, [selectedListId, selectedItems, stores, splitFirstStoreId, splitSecondStoreId])
+  }, [selectedBasketId, selectedItems, stores, splitFirstStoreId, splitSecondStoreId])
 
   const activeProducts = useMemo(() => products.filter((product) => !product.isArchived), [products])
   const matchingPresentationCount = selectedProduct?.presentations.length ?? 0
@@ -217,6 +252,42 @@ function ComparatorPage() {
     setNotice({ kind: 'success', text: 'Produto cadastrado no catálogo.' })
     await reload()
     return product
+  }
+
+  const openCreateList = (entry: PurchaseWithItems) => {
+    setCreatingListFor(entry)
+    setNewListName(suggestedListNameFromPurchase(entry))
+  }
+
+  const confirmCreateList = async () => {
+    if (!creatingListFor || savingList) return
+    if (!newListName.trim()) {
+      setNotice({ kind: 'error', text: 'Informe o nome da nova lista.' })
+      return
+    }
+    setSavingList(true)
+    try {
+      const result = await shoppingListService.createFromPurchase(
+        creatingListFor.purchase.id,
+        newListName,
+      )
+      setCreatingListFor(null)
+      setNotice({
+        kind: 'success',
+        text: result.alreadyExisted
+          ? `A lista “${result.list.name}” já existia com ${result.itemCount} item(ns) desta compra — nada foi duplicado.`
+          : `Lista “${result.list.name}” criada com ${result.itemCount} item(ns) desta compra. Ela está em Minhas listas e já pode ser selecionada aqui.`,
+      })
+      await reload()
+      setSelectedBasketId(`lista:${result.list.id}`)
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Não foi possível criar a lista desta compra.',
+      })
+    } finally {
+      setSavingList(false)
+    }
   }
 
   const availableProducts = activeProducts.filter((product) => product.presentations.length > 0)
@@ -260,10 +331,10 @@ function ComparatorPage() {
       <div className="mb-4">
         <Tip id="compras-da-nota-na-comparacao">
           Compras lançadas da nota entram na comparação com o{' '}
-          <strong>preço real pago</strong>, naquele mercado e data. Para repetir uma
-          compra no mês seguinte, abra ela no Histórico e toque em{' '}
-          <strong>“Criar lista desta compra”</strong> — a lista nova já pode ser
-          comparada aqui.
+          <strong>preço real pago</strong>, naquele mercado e data. Em{' '}
+          <strong>Comparar lista</strong>, você pode selecionar direto uma compra
+          lançada para comparar a cesta dela — e, para repetir no mês seguinte,
+          criar uma lista dela no Histórico ou pelo atalho daqui.
         </Tip>
       </div>
       {purchaseSummary && purchaseSummary.unlinkedItemCount > 0 && (
@@ -420,33 +491,70 @@ function ComparatorPage() {
         <section className="space-y-4" aria-label="Comparação de lista">
           <div className="comparator-selector-grid">
             <label className="comparator-select-field">
-              <span>Lista de compras</span>
-              <select value={selectedListId} onChange={(event) => setSelectedListId(event.target.value)}>
-                <option value="">Selecione uma lista</option>
-                {lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+              <span>Lista de compras ou compra lançada</span>
+              <select value={selectedBasketId} onChange={(event) => setSelectedBasketId(event.target.value)}>
+                <option value="">Selecione uma lista ou compra</option>
+                {lists.length > 0 && (
+                  <optgroup label="Minhas listas de compras">
+                    {lists.map((list) => (
+                      <option key={list.id} value={`lista:${list.id}`}>{list.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {purchases.length > 0 && (
+                  <optgroup label="Compras lançadas (da nota e do histórico)">
+                    {purchases.map((entry) => (
+                      <option key={entry.purchase.id} value={`compra:${entry.purchase.id}`}>
+                        {purchaseOptionLabel(entry)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
           </div>
 
-          {!selectedListId ? (
-            <EmptyState icon={ShoppingBasket} title="Escolha uma lista para comparar"
-              description="Escolha uma lista acima para estimar quanto ela custaria em cada mercado, usando os preços que você anotou." />
+          {lists.length === 0 && purchases.length === 0 ? (
+            <EmptyState icon={ShoppingBasket} title="Nada para comparar ainda"
+              description="Crie uma lista de compras ou lance uma compra da nota no Histórico — ela aparece aqui para comparar a cesta nos mercados, sem precisar digitar de novo." />
+          ) : !selectedBasketId ? (
+            <EmptyState icon={ShoppingBasket} title="Escolha uma lista ou compra para comparar"
+              description="Escolha uma lista sua ou uma compra já lançada (da nota ou do histórico) para estimar quanto essa cesta custaria em cada mercado, usando os preços conhecidos e o preço real pago." />
           ) : listLoading ? (
             <div className="empty-state-card" role="status">Calculando estimativas...</div>
           ) : selectedItems.length === 0 ? (
-            <EmptyState icon={ShoppingBasket} title="Esta lista não tem itens"
-              description="Adicione itens à lista antes de comparar os supermercados." />
+            <EmptyState icon={ShoppingBasket} title={selectedPurchase ? 'Esta compra não tem itens' : 'Esta lista não tem itens'}
+              description={selectedPurchase ? 'Esta compra registrada não tem itens para comparar.' : 'Adicione itens à lista antes de comparar os supermercados.'} />
           ) : !listComparison ? (
-            <EmptyState icon={ShoppingBasket} title="Ainda não há preços anotados para esta lista"
-              description="Anote preços dos produtos da lista em algum mercado e volte aqui para comparar."
+            <EmptyState icon={ShoppingBasket} title="Ainda não há preços anotados para esta cesta"
+              description="Anote preços dos produtos em algum mercado e volte aqui para comparar."
               action={{ label: 'Anotar um preço', onClick: () => setShowPriceForm(true) }} />
           ) : (
             <>
+              {selectedPurchase && (
+                <div className="list-comparison-notice">
+                  <ReceiptText size={17} aria-hidden="true" />
+                  <span>
+                    Comparando a cesta da compra de {formatDate(selectedPurchase.purchase.purchasedAt)}{' '}
+                    em <strong>{selectedPurchase.purchase.storeNameSnapshot}</strong> (total pago{' '}
+                    {formatMoney(selectedPurchase.purchase.totalCents)}), sem criar lista.
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => openCreateList(selectedPurchase)}
+                  >
+                    <ClipboardList size={15} aria-hidden="true" />
+                    Criar lista desta compra
+                  </button>
+                </div>
+              )}
+
               <div className="list-comparison-notice">
                 <CalendarClock size={17} aria-hidden="true" />
                 <span>
                   Estimativas baseadas somente nos últimos preços registrados por mercado e produto.
-                  {hasIncompleteBasket ? ' Subtotais parciais não representam o total definitivo da lista.' : ''}
+                  {hasIncompleteBasket ? ' Subtotais parciais não representam o total definitivo da cesta.' : ''}
                   {hasOldListPrice ? ' Alguns registros têm mais de 30 dias e não são ofertas atuais.' : ''}
                 </span>
               </div>
@@ -559,6 +667,52 @@ function ComparatorPage() {
             </>
           )}
         </section>
+      )}
+
+      {creatingListFor && (
+        <Modal
+          title="Criar lista desta compra"
+          description={`Nova lista editável com os ${creatingListFor.items.length} item(ns) e quantidades da compra em ${creatingListFor.purchase.storeNameSnapshot} (${formatDate(creatingListFor.purchase.purchasedAt)}), para repetir no mês seguinte. Nenhum preço é inventado: a estimativa usa só preços reais já conhecidos.`}
+          onClose={() => {
+            if (!savingList) setCreatingListFor(null)
+          }}
+        >
+          <label className="form-field">
+            <span className="field-label">Nome da nova lista</span>
+            <input
+              className="field-control"
+              value={newListName}
+              maxLength={100}
+              onChange={(event) => setNewListName(event.target.value)}
+              aria-label="Nome da nova lista"
+            />
+          </label>
+          <p className="purchase-detail-note">
+            {creatingListFor.items.filter((item) => item.productId).length} item(ns)
+            ligado(s) à sua base de produtos e{' '}
+            {creatingListFor.items.filter((item) => !item.productId).length} avulso(s).
+            Item avulso entra na lista, mas só compara preço depois de cadastrar o
+            produto na base.
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={savingList}
+              onClick={() => setCreatingListFor(null)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={savingList || !newListName.trim()}
+              onClick={() => void confirmCreateList()}
+            >
+              {savingList ? 'Criando lista...' : 'Criar lista'}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {showPriceForm && (

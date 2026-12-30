@@ -2,6 +2,7 @@ import type {
   PackageUnit,
   PriceObservation,
   PurchaseWithItems,
+  ShoppingListItem,
   ShoppingListItemDraft,
 } from '../entities/catalog'
 
@@ -160,4 +161,29 @@ export function listItemDraftsFromPurchase(
         ? { presentationUnitSnapshot: item.presentationUnitSnapshot }
         : {}),
     }))
+}
+
+/**
+ * Cesta virtual de uma compra registrada (da nota ou do histórico) para o
+ * comparador: mesmos itens e quantidades, sem criar lista de verdade nem
+ * duplicar dado algum — é só leitura para estimar quanto essa mesma cesta
+ * custaria em cada mercado. Item sem produto da base continua na cesta e
+ * aparece como fora da comparação, sem preço inventado.
+ */
+export function basketItemsFromPurchase(
+  entry: PurchaseWithItems,
+): ShoppingListItem[] {
+  const sortedItems = [...entry.items].sort(
+    (left, right) => left.sortOrder - right.sortOrder,
+  )
+  return listItemDraftsFromPurchase(entry).map((draft, index) => ({
+    id: `cesta-compra-${sortedItems[index]?.id ?? index}`,
+    listId: `compra:${entry.purchase.id}`,
+    ...draft,
+    checked: false,
+    sortOrder: index,
+    createdAt: entry.purchase.createdAt,
+    updatedAt: entry.purchase.updatedAt,
+    isArchived: false,
+  }))
 }

@@ -1639,6 +1639,11 @@ a:focus-visible {
 .list-comparison-notice {
   border: 1px solid var(--pc-e2e9db);
   background: var(--pc-f8faf5);
+  flex-wrap: wrap;
+}
+
+.list-comparison-notice > span {
+  flex: 1 1 12rem;
 }
 
 .lowest-store-callout {
