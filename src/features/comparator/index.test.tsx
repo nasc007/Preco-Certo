@@ -267,6 +267,55 @@ describe('Comparador — selecionar compra lançada', () => {
     expect(screen.queryByRole('option', { name: /Mercado C/ })).toBeNull()
   })
 
+  it('um só mercado completo: frase corrida com o nome e sem aviso de subtotal', async () => {
+    const listItems: ShoppingListItem[] = [0, 1].map((index) => ({
+      id: `item-${index}`,
+      listId: 'lista-mes',
+      productId: `produto-${index}`,
+      description: `Produto ${index}`,
+      plannedQuantity: 1,
+      plannedUnit: 'pacote',
+      checked: false,
+      sortOrder: index,
+      createdAt: now,
+      updatedAt: now,
+      isArchived: false,
+    }))
+    getListById.mockResolvedValue({ list: existingList, items: listItems })
+    compareList.mockResolvedValue({
+      estimates: [
+        {
+          storeId: 'mercado-a', storeName: 'Mercado A', estimatedTotalCents: 4000,
+          knownItemCount: 2, unknownItemCount: 0, prices: [],
+        },
+        {
+          storeId: 'mercado-b', storeName: 'Mercado B', estimatedTotalCents: 0,
+          knownItemCount: 0, unknownItemCount: 2, prices: [],
+        },
+      ],
+      comparableItemCount: 0,
+      unknownItemCount: 0,
+      potentialSavingsCents: 0,
+      lowestCompleteStoreId: null,
+      lowestCompleteStoreName: null,
+      split: null,
+    })
+    render(<ComparatorPage />)
+    fireEvent.click(await screen.findByRole('tab', { name: /Comparar lista/ }))
+    const select = (await screen.findByLabelText(
+      /Lista de compras ou compra lançada/,
+    )) as HTMLSelectElement
+    fireEvent.change(select, { target: { value: 'lista:lista-mes' } })
+
+    expect(
+      await screen.findByText(/Só um mercado tem preço para a cesta inteira:/),
+    ).toBeTruthy()
+    expect(screen.getByText(/Ainda não há outro completo para comparar/)).toBeTruthy()
+    // Cesta completa e preços recentes: sem linha de aviso repetindo subtotal.
+    expect(screen.queryByText(/Preços mais recentes por mercado/)).toBeNull()
+    expect(screen.queryByText(/subtotal parcial não é o total/)).toBeNull()
+  })
+
   it('estado vazio honesto sem listas nem compras', async () => {
     listPurchases.mockResolvedValue([])
     listLists.mockResolvedValue([])

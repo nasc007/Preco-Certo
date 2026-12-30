@@ -316,8 +316,12 @@ function ComparatorPage() {
   }
 
   const availableProducts = activeProducts.filter((product) => product.presentations.length > 0)
+  // Subtotal parcial só existe em mercado exibido com algum preço e itens
+  // faltando; mercado sem cobertura nenhuma não gera esse aviso.
   const hasIncompleteBasket = Boolean(
-    listComparison?.estimates.some((estimate) => estimate.unknownItemCount > 0),
+    listComparison?.estimates.some(
+      (estimate) => estimate.knownItemCount > 0 && estimate.unknownItemCount > 0,
+    ),
   )
   const cheapestCompleteEstimate = listComparison?.lowestCompleteStoreId
     ? listComparison.estimates.find((estimate) => estimate.storeId === listComparison.lowestCompleteStoreId)
@@ -602,11 +606,13 @@ function ComparatorPage() {
                 </div>
               )}
 
-              <p className="comparison-summary-line">
-                <CalendarClock size={14} aria-hidden="true" /> Preços mais recentes por
-                mercado{hasIncompleteBasket ? '; subtotal parcial não é o total da cesta' : ''}
-                {hasOldListPrice ? '; alguns registros têm mais de 30 dias' : ''}.
-              </p>
+              {(hasIncompleteBasket || hasOldListPrice) && (
+                <p className="comparison-summary-line">
+                  <CalendarClock size={14} aria-hidden="true" /> Preços mais recentes por
+                  mercado{hasIncompleteBasket ? '; subtotal parcial não é o total da cesta' : ''}
+                  {hasOldListPrice ? '; alguns registros têm mais de 30 dias' : ''}.
+                </p>
+              )}
 
               {lowestCostStoreId && cheapestCompleteEstimate ? (
                 <div className="lowest-store-callout">
@@ -618,8 +624,9 @@ function ComparatorPage() {
                 </div>
               ) : completeEstimates.length === 1 ? (
                 <p className="comparison-summary-line">
-                  Só <strong>{completeEstimates[0].storeName}</strong> tem preço para a
-                  cesta inteira — ainda não há outro mercado completo para comparar.
+                  Só um mercado tem preço para a cesta inteira:{' '}
+                  <strong>{completeEstimates[0].storeName}</strong>. Ainda não há outro
+                  completo para comparar.
                 </p>
               ) : comparableEstimates.length > 0 ? (
                 <p className="comparison-summary-line">
