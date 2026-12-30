@@ -38,12 +38,12 @@ function PrivacyNotice() {
       </ul>
       <p>
         O aplicativo não pede nome, e-mail, telefone, localização, contatos ou dados de
-        pagamento. A câmera/galeria só é usada se você escolher lançar uma compra da foto da
-        nota fiscal: a foto é lida no próprio aparelho, não é enviada para servidor nenhum e
-        não fica guardada no aplicativo — só entram os itens que você conferir e confirmar.
-        Na primeira leitura, os arquivos do leitor de notas são baixados deste site e ficam em
-        cache para funcionar offline depois. Evite escrever senhas ou informações sensíveis nas
-        observações e nos nomes dos mercados.
+        pagamento. A câmera/galeria só é usada se você escolher lançar uma compra da nota
+        fiscal: a foto e o QR code são lidos no próprio aparelho, não são enviados para
+        servidor nenhum e não ficam guardados no aplicativo — só entram os itens que você
+        conferir e confirmar. Na primeira leitura da foto, os arquivos do leitor de notas são
+        baixados deste site e ficam em cache para funcionar offline depois. Evite escrever
+        senhas ou informações sensíveis nas observações e nos nomes dos mercados.
       </p>
 
       <h3>Para que servem</h3>
@@ -71,6 +71,12 @@ function PrivacyNotice() {
         <li>
           <strong>WhatsApp e outros aplicativos:</strong> depois do envio, valem as regras e a
           política de privacidade do aplicativo ou serviço que recebeu o conteúdo.
+        </li>
+        <li>
+          <strong>Consulta da nota na SEFAZ:</strong> se você tocar em buscar os itens pelo QR
+          code ou abrir a consulta oficial, a chave de acesso da nota é enviada ao site oficial
+          da Secretaria da Fazenda do estado — é a mesma consulta que o QR code do cupom abre
+          no navegador. Isso só acontece com o seu toque; a foto da nota nunca é enviada.
         </li>
       </ul>
       <p>

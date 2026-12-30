@@ -16,7 +16,7 @@ As informações digitadas ficam no aparelho da pessoa usuária, no navegador ou
 - preços anotados, datas, compras realizadas e gastos;
 - preferências simples, como tema claro/escuro, dicas dispensadas e avisos já vistos.
 
-O aplicativo não pede nome, e-mail, telefone, localização, contatos ou dados de pagamento. A câmera/galeria só é usada se a pessoa escolher lançar uma compra da foto da nota fiscal: a foto é lida no próprio aparelho, não é enviada para servidor nenhum e não fica guardada no aplicativo — só entram os itens conferidos e confirmados. Na primeira leitura, os arquivos do leitor de notas são baixados deste site e ficam em cache para funcionar offline depois. Senhas e informações sensíveis não devem ser escritas nas observações ou nos nomes dos mercados.
+O aplicativo não pede nome, e-mail, telefone, localização, contatos ou dados de pagamento. A câmera/galeria só é usada se a pessoa escolher lançar uma compra da nota fiscal: a foto e o QR code são lidos no próprio aparelho, não são enviados para servidor nenhum e não ficam guardados no aplicativo — só entram os itens conferidos e confirmados. Na primeira leitura da foto, os arquivos do leitor de notas são baixados deste site e ficam em cache para funcionar offline depois. Senhas e informações sensíveis não devem ser escritas nas observações ou nos nomes dos mercados.
 
 ## Finalidade
 
@@ -29,6 +29,7 @@ Nada é enviado automaticamente. Uma informação só sai quando a pessoa usuár
 - **Backup completo:** contém todos os registros, inclusive compras e gastos. O arquivo não é criptografado; deve ser guardado em lugar seguro e não enviado para outras pessoas.
 - **Arquivo `.mercado`, PDF, Excel e texto:** levam as informações da lista escolhida para compartilhamento. O conteúdo deve ser conferido antes do envio.
 - **WhatsApp e outros aplicativos:** depois do envio, valem as regras e a política de privacidade do aplicativo ou serviço que recebeu o conteúdo.
+- **Consulta da nota na SEFAZ:** se a pessoa tocar em buscar os itens pelo QR code ou abrir a consulta oficial, a chave de acesso da nota é enviada ao site oficial da Secretaria da Fazenda do estado — a mesma consulta que o QR code do cupom abre no navegador. Só acontece com o toque da pessoa; a foto da nota nunca é enviada.
 
 A página do Preço Certo é hospedada no GitHub Pages. Ao abrir ou atualizar o aplicativo, o GitHub pode registrar tecnicamente o endereço IP da visita por segurança, mesmo sem conta no GitHub. Isso é feito pelo GitHub, não pelo Preço Certo, e não inclui listas ou compras. Consulte a [política de privacidade do GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 

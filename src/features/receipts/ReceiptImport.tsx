@@ -1,5 +1,14 @@
-import { useMemo, useRef, useState } from 'react'
-import { Camera, ImagePlus, Plus, RotateCw, ScanLine, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Camera,
+  ExternalLink,
+  ImagePlus,
+  Plus,
+  QrCode,
+  RotateCw,
+  ScanLine,
+  Trash2,
+} from 'lucide-react'
 import { catalogService, purchaseService } from '../../app/container'
 import FormField from '../../components/FormField'
 import InlineNotice from '../../components/InlineNotice'
@@ -19,11 +28,22 @@ import {
   type ParsedReceipt,
   type ReceiptItemDraft,
 } from '../../domain/services/receipt-parser'
+import {
+  fetchNfceConsulta,
+  parseNfceConsultaContent,
+  parseNfceQrContent,
+  type NfceQrInfo,
+} from '../../domain/services/nfce'
 import { parsePriceInputToCents } from '../../domain/validation/catalog'
 import {
   recognizeReceiptPhoto,
   type ReceiptOcrProgress,
 } from '../../infrastructure/ocr/receipt-ocr'
+import {
+  decodeQrFromPhoto,
+  startQrCameraScan,
+  type QrCameraSession,
+} from '../../infrastructure/qr/qr-decode'
 import { centsToInputValue, formatMoney, toDateTimeLocalValue } from '../../shared/utils/format'
 
 interface ReceiptRow {
@@ -48,6 +68,10 @@ interface ReceiptImportProps {
   onSaved: (result: PurchaseResult) => void
   /** Injetável para teste; em produção é o OCR no aparelho. */
   recognize?: typeof recognizeReceiptPhoto
+  /** Injetável para teste; em produção lê o QR no aparelho. */
+  decodeQr?: typeof decodeQrFromPhoto
+  /** Injetável para teste; em produção tenta buscar na SEFAZ. */
+  fetchConsulta?: typeof fetchNfceConsulta
 }
 
 const unitOptions: Array<{ value: PlannedUnit; label: string }> = [
@@ -83,11 +107,34 @@ function ReceiptImport({
   onClose,
   onSaved,
   recognize = recognizeReceiptPhoto,
+  decodeQr = decodeQrFromPhoto,
+  fetchConsulta = fetchNfceConsulta,
 }: ReceiptImportProps) {
   const activeStores = stores.filter((store) => !store.isArchived)
   const activeProducts = products.filter((product) => !product.isArchived)
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const galleryInputRef = useRef<HTMLInputElement>(null)
+  const qrCameraInputRef = useRef<HTMLInputElement>(null)
+  const qrGalleryInputRef = useRef<HTMLInputElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const cameraSessionRef = useRef<QrCameraSession | null>(null)
+
+  // Fluxo QR code (principal): chave identificada → buscar na SEFAZ ou
+  // abrir a consulta oficial e colar o conteúdo.
+  const [qrInfo, setQrInfo] = useState<NfceQrInfo | null>(null)
+  const [manualKey, setManualKey] = useState('')
+  const [pastedContent, setPastedContent] = useState('')
+  const [fetching, setFetching] = useState(false)
+  const [fetchBlocked, setFetchBlocked] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const [sourceNote, setSourceNote] = useState('Lançada da foto da nota fiscal.')
+
+  useEffect(
+    () => () => {
+      cameraSessionRef.current?.stop()
+    },
+    [],
+  )
 
   const [file, setFile] = useState<File | null>(null)
   const [imageUrl, setImageUrl] = useState('')
@@ -132,21 +179,9 @@ function ReceiptImport({
     setImageUrl(nextFile ? URL.createObjectURL(nextFile) : '')
   }
 
-  const readPhoto = async () => {
-    if (!file) return
-    setError('')
-    setProcessing(true)
-    setProgress({ progress: 0, label: 'Preparando a foto…' })
-    try {
-      const result = await recognize(file, rotation, setProgress)
-      const receipt = parseReceiptText(result.text)
-      if (result.nfceKey) receipt.nfceKey = result.nfceKey
-      if (receipt.items.length === 0) {
-        setError(
-          'Não consegui ler os itens dessa foto. Tente de novo com boa luz, a nota inteira e bem aberta (sem dobra), de frente e sem sombra. Se não der, você pode registrar a compra manualmente em “Registrar compra”.',
-        )
-        return
-      }
+  /** Alimenta a prévia editável a partir de uma nota já interpretada. */
+  const applyReceipt = (receipt: ParsedReceipt, note: string) => {
+      setSourceNote(note)
       setParsed(receipt)
       const matchedStore = matchStore(receipt.storeName, activeStores)
       setStoreChoice(matchedStore?.id ?? (receipt.storeName ? 'new' : (activeStores[0]?.id ?? 'new')))
@@ -173,15 +208,140 @@ function ReceiptImport({
       setDiscount(receipt.discountCents > 0 ? centsToInputValue(receipt.discountCents) : '')
       setReceiptTotal(receipt.totalCents ? centsToInputValue(receipt.totalCents) : '')
       setPaymentMethod(receipt.paymentMethod ?? '')
-      setNfceKey(receipt.nfceKey ?? '')
+      setNfceKey(receipt.nfceKey ?? qrInfo?.key ?? '')
+  }
+
+  const readPhoto = async () => {
+    if (!file) return
+    setError('')
+    setProcessing(true)
+    setProgress({ progress: 0, label: 'Preparando a foto…' })
+    try {
+      const result = await recognize(file, rotation, setProgress)
+      const receipt = parseReceiptText(result.text)
+      if (result.nfceKey) receipt.nfceKey = result.nfceKey
+      if (receipt.items.length === 0) {
+        setError(
+          'Não consegui ler os itens dessa foto. Tente o QR code da nota (acima), que é mais confiável, ou fotografe de novo com boa luz, a nota inteira e bem aberta (sem dobra), de frente e sem sombra.',
+        )
+        return
+      }
+      applyReceipt(receipt, 'Lançada da foto da nota fiscal.')
     } catch {
       setError(
-        'A leitura da foto falhou neste aparelho. Na primeira vez é preciso internet para baixar o leitor de notas; depois ele fica salvo e funciona offline. Confira a conexão e tente de novo, ou registre a compra manualmente.',
+        'A leitura da foto falhou neste aparelho. Na primeira vez é preciso internet para baixar o leitor de notas; depois ele fica salvo e funciona offline. Confira a conexão e tente de novo, ou use o QR code da nota.',
       )
     } finally {
       setProcessing(false)
       setProgress(null)
     }
+  }
+
+  // --- QR code / chave de acesso -------------------------------------------
+
+  const acceptQrContent = (content: string | undefined) => {
+    const info = content ? parseNfceQrContent(content) : undefined
+    if (!info) {
+      setError(
+        'Não reconheci uma chave de NFC-e válida nesse QR code. Confira se é o QR code do cupom fiscal (o quadradinho no fim da nota) e tente de novo, ou digite a chave de 44 números impressa na nota.',
+      )
+      return
+    }
+    setError('')
+    setFetchBlocked(false)
+    setQrInfo(info)
+    setNfceKey(info.key)
+  }
+
+  const readQrPhoto = async (photo: File | null) => {
+    if (!photo) return
+    setError('')
+    setProcessing(true)
+    try {
+      acceptQrContent(await decodeQr(photo))
+    } catch {
+      setError(
+        'Não consegui ler o QR code dessa foto. Fotografe só o quadradinho do QR code, bem de perto, de frente e com boa luz — ou digite a chave de 44 números impressa na nota.',
+      )
+    } finally {
+      setProcessing(false)
+    }
+  }
+
+  const stopScanning = () => {
+    cameraSessionRef.current?.stop()
+    cameraSessionRef.current = null
+    setScanning(false)
+  }
+
+  const startScanning = async () => {
+    setError('')
+    setScanning(true)
+    // O <video> precisa existir antes de ligar a câmera.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    if (!videoRef.current) {
+      setScanning(false)
+      return
+    }
+    try {
+      cameraSessionRef.current = await startQrCameraScan(videoRef.current, (content) => {
+        setScanning(false)
+        cameraSessionRef.current = null
+        acceptQrContent(content)
+      })
+    } catch {
+      setScanning(false)
+      setError(
+        'Não consegui abrir a câmera ao vivo (permissão negada ou aparelho sem suporte). Use “Foto do QR code” ou digite a chave da nota.',
+      )
+    }
+  }
+
+  const useManualKey = () => {
+    const info = parseNfceQrContent(manualKey)
+    if (!info) {
+      setError(
+        'Essa chave não é válida: são 44 números, impressos em blocos de 4 no cupom, perto do QR code. Confira se não faltou nem trocou nenhum número.',
+      )
+      return
+    }
+    setError('')
+    setFetchBlocked(false)
+    setQrInfo(info)
+    setNfceKey(info.key)
+  }
+
+  const searchSefaz = async () => {
+    if (!qrInfo?.consultaUrl) return
+    setError('')
+    setFetching(true)
+    try {
+      const result = await fetchConsulta(qrInfo.consultaUrl)
+      if (result.ok) {
+        if (!result.receipt.nfceKey) result.receipt.nfceKey = qrInfo.key
+        applyReceipt(result.receipt, 'Lançada pelo QR code da NFC-e (consulta à SEFAZ).')
+        return
+      }
+      // Esperado na prática: a SEFAZ não libera a leitura da página por
+      // outro site (CORS). Caminho honesto: abrir a consulta oficial e
+      // colar o conteúdo aqui.
+      setFetchBlocked(true)
+    } finally {
+      setFetching(false)
+    }
+  }
+
+  const readPastedContent = () => {
+    const receipt = parseNfceConsultaContent(pastedContent)
+    if (receipt.items.length === 0) {
+      setError(
+        'Não encontrei os itens nesse conteúdo colado. Na página da SEFAZ, selecione tudo (toque e segure → Selecionar tudo → Copiar) e cole aqui de novo — ou cole o XML da nota, se tiver.',
+      )
+      return
+    }
+    if (!receipt.nfceKey && qrInfo) receipt.nfceKey = qrInfo.key
+    setError('')
+    applyReceipt(receipt, 'Lançada pelo QR code da NFC-e (conteúdo da consulta à SEFAZ).')
   }
 
   const updateRow = (key: string, patch: Partial<ReceiptRow>) => {
@@ -311,7 +471,7 @@ function ReceiptImport({
         ...(discountCents > 0 ? { discountCents } : {}),
         ...(paymentMethod.trim() ? { paymentMethod: paymentMethod.trim() } : {}),
         ...(nfceKey ? { nfceKey } : {}),
-        notes: 'Lançada da foto da nota fiscal.',
+        notes: sourceNote,
         items,
       })
       onSaved(result)
@@ -328,8 +488,8 @@ function ReceiptImport({
 
   return (
     <Modal
-      title="Lançar da foto da nota"
-      description="A foto é lida no seu aparelho e não é enviada para servidor nenhum, nem fica guardada. Nada é salvo antes de você conferir e confirmar."
+      title="Lançar da nota fiscal"
+      description="Pelo QR code da nota é o caminho mais confiável. Nada é salvo antes de você conferir e confirmar."
       onClose={onClose}
       width="large"
     >
@@ -341,6 +501,194 @@ function ReceiptImport({
 
       {!parsed && (
         <div className="receipt-step">
+          {/* --- QR code da NFC-e (caminho principal) --- */}
+          <div className="receipt-qr">
+            <h3 className="receipt-section-title">
+              <QrCode size={17} aria-hidden="true" /> QR code da nota (recomendado)
+            </h3>
+            <p className="receipt-hint">
+              Aponte para o quadradinho do QR code no fim do cupom. Ele identifica a nota
+              na SEFAZ — os itens vêm da consulta oficial, sem depender de ler a foto do
+              papel.
+            </p>
+            <input
+              ref={qrCameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="receipt-file-input"
+              aria-label="Tirar foto do QR code da nota com a câmera"
+              onChange={(event) => {
+                void readQrPhoto(event.target.files?.[0] ?? null)
+                event.target.value = ''
+              }}
+            />
+            <input
+              ref={qrGalleryInputRef}
+              type="file"
+              accept="image/*"
+              className="receipt-file-input"
+              aria-label="Escolher foto do QR code da nota da galeria"
+              onChange={(event) => {
+                void readQrPhoto(event.target.files?.[0] ?? null)
+                event.target.value = ''
+              }}
+            />
+            {scanning ? (
+              <>
+                <video
+                  ref={videoRef}
+                  className="receipt-photo"
+                  aria-label="Câmera escaneando o QR code da nota"
+                  muted
+                />
+                <p className="receipt-hint" role="status">
+                  Apontando a câmera… enquadre o QR code do cupom.
+                </p>
+                <div className="receipt-actions">
+                  <button type="button" className="secondary-button" onClick={stopScanning}>
+                    Parar câmera
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="receipt-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => void startScanning()}
+                >
+                  <QrCode size={17} aria-hidden="true" />
+                  Escanear QR code
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => qrCameraInputRef.current?.click()}
+                  disabled={processing}
+                >
+                  <Camera size={16} aria-hidden="true" />
+                  Foto do QR code
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => qrGalleryInputRef.current?.click()}
+                  disabled={processing}
+                >
+                  <ImagePlus size={16} aria-hidden="true" />
+                  QR da galeria
+                </button>
+              </div>
+            )}
+            <div className="receipt-manual-key">
+              <FormField
+                label="Ou digite/cole a chave de acesso (44 números do cupom)"
+                htmlFor="receipt-manual-key"
+              >
+                <input
+                  id="receipt-manual-key"
+                  className="field-control"
+                  inputMode="numeric"
+                  value={manualKey}
+                  onChange={(event) => setManualKey(event.target.value)}
+                  placeholder="0000 0000 0000 …"
+                />
+              </FormField>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={useManualKey}
+                disabled={!manualKey.trim()}
+              >
+                Usar esta chave
+              </button>
+            </div>
+
+            {qrInfo && (
+              <div className="receipt-qr-found">
+                <InlineNotice kind="success">
+                  {`Nota identificada (chave terminada em …${qrInfo.key.slice(-6)}).`}
+                </InlineNotice>
+                {duplicatePurchase && (
+                  <InlineNotice kind="error">
+                    {`Esta nota já foi lançada em ${duplicatePurchase.purchase.storeNameSnapshot}. Se confirmar de novo, a compra fica duplicada.`}
+                  </InlineNotice>
+                )}
+                <p className="receipt-hint">
+                  Ao buscar, a chave da nota é enviada ao site oficial da SEFAZ para
+                  consultar os itens — é a mesma consulta que o QR code abre no navegador.
+                  A foto nunca é enviada. Nada é consultado sem você tocar no botão.
+                </p>
+                <div className="receipt-actions">
+                  {qrInfo.consultaUrl && (
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={() => void searchSefaz()}
+                      disabled={fetching}
+                    >
+                      <ScanLine size={17} aria-hidden="true" />
+                      {fetching ? 'Buscando na SEFAZ…' : 'Buscar itens na SEFAZ'}
+                    </button>
+                  )}
+                  {qrInfo.consultaUrl && (
+                    <a
+                      className="secondary-button receipt-link-button"
+                      href={qrInfo.consultaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink size={16} aria-hidden="true" />
+                      Abrir consulta oficial
+                    </a>
+                  )}
+                </div>
+                {fetchBlocked && (
+                  <InlineNotice kind="info">
+                    A SEFAZ não deixa outro site ler a página da consulta direto (é uma
+                    trava de segurança dela), então os itens não vieram automaticamente.
+                    Faça assim: toque em “Abrir consulta oficial”, espere a nota abrir,
+                    selecione tudo na página (toque e segure → Selecionar tudo → Copiar),
+                    volte aqui e cole no campo abaixo.
+                  </InlineNotice>
+                )}
+                <FormField
+                  label="Cole aqui o conteúdo da página da SEFAZ (ou o XML da nota)"
+                  htmlFor="receipt-pasted"
+                >
+                  <textarea
+                    id="receipt-pasted"
+                    className="field-control receipt-paste"
+                    value={pastedContent}
+                    onChange={(event) => setPastedContent(event.target.value)}
+                    placeholder="Cole o texto copiado da consulta oficial…"
+                    rows={4}
+                  />
+                </FormField>
+                <div className="receipt-actions">
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={readPastedContent}
+                    disabled={!pastedContent.trim()}
+                  >
+                    Ler conteúdo colado
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* --- Foto da nota / OCR (alternativa) --- */}
+          <h3 className="receipt-section-title">
+            <Camera size={17} aria-hidden="true" /> Foto da nota (alternativa)
+          </h3>
+          <p className="receipt-hint">
+            Sem QR code legível, dá para ler a foto do cupom no próprio aparelho. A foto
+            não é enviada para servidor nenhum nem fica guardada — mas cupom torto ou
+            dobrado lê mal, e você confere tudo na prévia.
+          </p>
           {/* Dois inputs: com capture, o celular abre direto a câmera
               traseira; sem capture, abre a galeria. Um input só não
               oferece as duas opções de forma confiável no Android. */}

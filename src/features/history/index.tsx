@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Camera, Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react'
+import { Pencil, Plus, QrCode, ReceiptText, Trash2 } from 'lucide-react'
 import { catalogService, purchaseService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
@@ -110,8 +110,8 @@ function HistoryPage() {
             className="secondary-button feature-heading-action"
             onClick={() => setShowReceipt(true)}
           >
-            <Camera size={17} aria-hidden="true" />
-            Lançar da foto da nota
+            <QrCode size={17} aria-hidden="true" />
+            Lançar da nota (QR/foto)
           </button>
           <button
             type="button"

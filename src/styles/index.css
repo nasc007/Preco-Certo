@@ -3064,3 +3064,54 @@ a:focus-visible {
   flex-wrap: wrap;
   gap: 0.6rem;
 }
+
+/* QR code da NFC-e (caminho principal do lançamento da nota) */
+.receipt-qr {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  border: 1px solid var(--pc-e4e9e0);
+  border-radius: 14px;
+  background: var(--pc-f7f9f5);
+  padding: 0.9rem;
+}
+
+.receipt-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--pc-174438);
+  font-size: 0.92rem;
+  font-weight: 850;
+}
+
+.receipt-manual-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.receipt-manual-key > :first-child {
+  flex: 1 1 220px;
+}
+
+.receipt-qr-found {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.receipt-link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  text-decoration: none;
+}
+
+.receipt-paste {
+  min-height: 96px;
+  resize: vertical;
+}

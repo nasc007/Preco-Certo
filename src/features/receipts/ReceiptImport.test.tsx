@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogProduct, Store } from '../../domain/entities/catalog'
 
@@ -193,5 +193,131 @@ describe('ReceiptImport (foto da nota)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Ler a nota/ }))
     expect(await screen.findByText(/Não consegui ler os itens dessa foto/)).toBeTruthy()
     expect(finalize).not.toHaveBeenCalled()
+  })
+})
+
+const FICTIONAL_KEY = '42270111222333000181650010000001231123456783'
+const FICTIONAL_QR_URL = `https://sat.sef.sc.gov.br/nfce/consulta?p=${FICTIONAL_KEY}|2|1|000001|0123456789ABCDEF0123456789ABCDEF01234567`
+const FICTIONAL_PASTED = `
+MERCADO EXEMPLO HIPERMERCADO S/A
+ARROZ BRANCO TIPO1 5kg (Código: 7890000000001) Qtde.:1 UN: UN Vl. Unit.: 24,99 Vl. Total 24,99
+BANANA PRATA (Código: 1234) Qtde.:1,250 UN: KG Vl. Unit.: 6,49 Vl. Total 8,11
+Descontos R$: 0,40
+Valor a pagar R$: 32,70
+Forma de pagamento: Cartão de Débito
+Emissão: 10/01/2027 18:30
+`
+
+describe('ReceiptImport (QR code da NFC-e)', () => {
+  beforeEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    createStore.mockResolvedValue({ id: 'store-new', name: 'MERCADO EXEMPLO HIPERMERCADO' })
+    createProduct.mockResolvedValue({
+      id: 'arroz',
+      name: 'ARROZ BRANCO TIPO1 5kg',
+      presentations: [{ id: 'arroz-5kg' }],
+    })
+    finalize.mockResolvedValue({
+      purchase: { id: 'purchase-1', totalCents: 3270, storeNameSnapshot: 'Mercado Exemplo' },
+      items: [],
+      recordedPriceObservationCount: 2,
+    })
+    URL.createObjectURL = vi.fn(() => 'blob:foto')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('QR → busca bloqueada pela SEFAZ → colar conteúdo → prévia → confirmar', async () => {
+    const onSaved = vi.fn()
+    const decodeQr = vi.fn(async () => FICTIONAL_QR_URL)
+    const fetchConsulta = vi.fn(async () => ({ ok: false as const, reason: 'blocked' as const }))
+    render(
+      <ReceiptImport
+        products={[banana]}
+        stores={stores}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+        decodeQr={decodeQr}
+        fetchConsulta={fetchConsulta}
+      />,
+    )
+
+    // Foto do QR code identifica a nota.
+    fireEvent.change(screen.getByLabelText('Tirar foto do QR code da nota com a câmera'), {
+      target: { files: [new File(['qr'], 'qr.jpg', { type: 'image/jpeg' })] },
+    })
+    expect(await screen.findByText(/Nota identificada/)).toBeTruthy()
+    expect(screen.getByText(/chave da nota é enviada ao site oficial da SEFAZ/)).toBeTruthy()
+
+    // Busca direta bloqueada (CORS): caminho honesto de abrir e colar.
+    fireEvent.click(screen.getByRole('button', { name: /Buscar itens na SEFAZ/ }))
+    expect(await screen.findByText(/não deixa outro site ler a página/)).toBeTruthy()
+    const officialLink = screen.getByRole('link', { name: /Abrir consulta oficial/ })
+    expect(officialLink.getAttribute('href')).toBe(FICTIONAL_QR_URL)
+    expect(officialLink.getAttribute('target')).toBe('_blank')
+
+    // Colar o conteúdo da consulta abre a prévia editável.
+    fireEvent.change(
+      screen.getByLabelText(/Cole aqui o conteúdo da página da SEFAZ/),
+      { target: { value: FICTIONAL_PASTED } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Ler conteúdo colado/ }))
+    expect(await screen.findByDisplayValue(/MERCADO EXEMPLO/)).toBeTruthy()
+    expect(screen.getByDisplayValue('BANANA PRATA')).toBeTruthy()
+    expect(screen.getByText(/soma dos itens bate com o total da nota/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar compra/ }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const draft = finalize.mock.calls[0][0]
+    expect(draft.nfceKey).toBe(FICTIONAL_KEY)
+    expect(draft.discountCents).toBe(40)
+    expect(draft.items).toHaveLength(2)
+  })
+
+  it('chave manual inválida é recusada com explicação', async () => {
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+    fireEvent.change(
+      screen.getByLabelText(/digite\/cole a chave de acesso/),
+      { target: { value: '1234 5678' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Usar esta chave/ }))
+    expect(await screen.findByText(/Essa chave não é válida/)).toBeTruthy()
+    expect(screen.queryByText(/Nota identificada/)).toBeNull()
+  })
+
+  it('nota já lançada avisa duplicidade já na identificação do QR', async () => {
+    const decodeQr = vi.fn(async () => FICTIONAL_QR_URL)
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[
+          {
+            purchase: {
+              id: 'p1',
+              storeNameSnapshot: 'Mercado Exemplo',
+              nfceKey: FICTIONAL_KEY,
+            },
+            items: [],
+          } as never,
+        ]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        decodeQr={decodeQr}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Escolher foto do QR code da nota da galeria'), {
+      target: { files: [new File(['qr'], 'qr.jpg', { type: 'image/jpeg' })] },
+    })
+    expect(await screen.findByText(/Esta nota já foi lançada/)).toBeTruthy()
   })
 })
