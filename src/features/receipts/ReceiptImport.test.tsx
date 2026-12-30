@@ -550,3 +550,147 @@ describe('ReceiptImport (PDF/XML da nota)', () => {
     expect(finalize).not.toHaveBeenCalled()
   })
 })
+
+const FICTIONAL_BATCH_PDF_TEXT = `
+Distribuidora Exemplo Ltda
+CNPJ: 11.222.333/0001-81
+Rua das Flores, 100 , 0 , , Centro , Blumenau , SC
+Banana Prata (Código: 1234 ) Vl. Total
+Qtde.: 1,250 UN: KG Vl. Unit.: 6,49 8,11
+Suco Exemplo 1l (Código: 1000001 ) Vl. Total
+Qtde.: 1 UN: UN Vl. Unit.: 9,99 9,99
+Suco Exemplo 1l (Código: 1000001 ) Vl. Total
+Qtde.: 1 UN: UN Vl. Unit.: 9,99 9,99
+Agua Exemplo 500ml (Código: 1000002 ) Vl. Total
+Qtde.: 12 UN: UN Vl. Unit.: 1,50 18,00
+Qtd. total de itens: 4
+Valor total R$: 46,09
+Valor a pagar R$:
+46,09
+Forma de pagamento: Valor pago R$:
+Cartão de Débito 46,09
+Número: 124 Série: 1 Emissão: 10/01/2027 18:30:05 - Via Consumidor
+Chave de acesso:
+${FICTIONAL_KEY.replace(/(\d{4})(?=\d)/g, '$1 ')}
+`
+
+describe('ReceiptImport (produtos novos em lote)', () => {
+  beforeEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    createStore.mockResolvedValue({ id: 'store-new', name: 'Distribuidora Exemplo' })
+    createProduct.mockImplementation(async (draft: { name: string }) => ({
+      id: `produto-${draft.name}`,
+      name: draft.name,
+      presentations: [{ id: `apresentacao-${draft.name}` }],
+    }))
+    finalize.mockResolvedValue({
+      purchase: { id: 'purchase-1', totalCents: 4609, storeNameSnapshot: 'Distribuidora Exemplo' },
+      items: [],
+      recordedPriceObservationCount: 4,
+    })
+    URL.createObjectURL = vi.fn(() => 'blob:foto')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  async function openBatchPreview() {
+    const onSaved = vi.fn()
+    render(
+      <ReceiptImport
+        products={[banana]}
+        stores={stores}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+        extractPdf={vi.fn(async () => FICTIONAL_BATCH_PDF_TEXT)}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal'), {
+      target: {
+        files: [new File(['%PDF-ficticio'], 'consulta.pdf', { type: 'application/pdf' })],
+      },
+    })
+    expect(await screen.findByDisplayValue(/Distribuidora Exemplo/)).toBeTruthy()
+    return onSaved
+  }
+
+  it('resume casados × novos, cadastra em lote e repetido vira um produto só', async () => {
+    const onSaved = await openBatchPreview()
+
+    // Resumo: banana já está na base; suco (×2) e água são novos.
+    expect(
+      screen.getByText(/1 item casou com um produto da sua base · 3 são novos/),
+    ).toBeTruthy()
+    expect(screen.getAllByText(/Novo na sua base — será cadastrado ao confirmar/)).toHaveLength(3)
+
+    // Novos já vêm marcados para cadastrar: lote de cadastrar está desabilitado,
+    // o de não cadastrar desfaz em lote sem tocar no item casado.
+    const registerAll = screen.getByRole('button', {
+      name: /Cadastrar todos os produtos novos/,
+    }) as HTMLButtonElement
+    const skipAll = screen.getByRole('button', {
+      name: /Não cadastrar os novos/,
+    }) as HTMLButtonElement
+    expect(registerAll.disabled).toBe(true)
+    fireEvent.click(skipAll)
+    expect(skipAll.disabled).toBe(true)
+    expect(registerAll.disabled).toBe(false)
+    for (const select of screen.getAllByLabelText(/Produto de Suco/)) {
+      expect((select as HTMLSelectElement).value).toBe('none')
+    }
+    expect((screen.getByLabelText(/Produto de Banana/) as HTMLSelectElement).value).toBe(
+      'banana',
+    )
+
+    // Um toque cadastra todos de novo.
+    fireEvent.click(registerAll)
+    for (const select of screen.getAllByLabelText(/Produto de Suco/)) {
+      expect((select as HTMLSelectElement).value).toBe('new')
+    }
+    expect((screen.getByLabelText(/Produto de Agua/) as HTMLSelectElement).value).toBe('new')
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar compra/ }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+
+    // Suco repetido cria UM produto; água cria outro. Banana reaproveita a base.
+    expect(createProduct).toHaveBeenCalledTimes(2)
+    const draft = finalize.mock.calls[0][0]
+    expect(draft.items).toHaveLength(4)
+    expect(draft.items[0]).toMatchObject({
+      productId: 'banana',
+      recordPriceObservation: true,
+    })
+    expect(draft.items[1].productId).toBe(draft.items[2].productId)
+    expect(draft.items[1].presentationId).toBe(draft.items[2].presentationId)
+    expect(draft.items[3].productId).not.toBe(draft.items[1].productId)
+    for (const item of draft.items) {
+      expect(item.recordPriceObservation).toBe(true)
+    }
+  })
+
+  it('não cadastrar os novos em lote confirma sem criar produto', async () => {
+    const onSaved = await openBatchPreview()
+
+    fireEvent.click(screen.getByRole('button', { name: /Não cadastrar os novos/ }))
+    // Ajuste individual depois do lote continua possível.
+    fireEvent.change(screen.getByLabelText(/Produto de Agua/), {
+      target: { value: 'new' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar compra/ }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+
+    // Só a água (reativada individualmente) é cadastrada; sucos ficam só na compra.
+    expect(createProduct).toHaveBeenCalledTimes(1)
+    expect(createProduct).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Agua Exemplo 500ml' }),
+    )
+    const draft = finalize.mock.calls[0][0]
+    expect(draft.items[0]).toMatchObject({ productId: 'banana' })
+    expect(draft.items[1].productId).toBeUndefined()
+    expect(draft.items[2].productId).toBeUndefined()
+    expect(draft.items[1].recordPriceObservation).toBe(false)
+    expect(draft.items[3].productId).toBeTruthy()
+    expect(draft.items[3].recordPriceObservation).toBe(true)
+  })
+})

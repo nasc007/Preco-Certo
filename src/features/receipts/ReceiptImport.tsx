@@ -35,7 +35,10 @@ import {
   parseNfceQrContent,
   type NfceQrInfo,
 } from '../../domain/services/nfce'
-import { parsePriceInputToCents } from '../../domain/validation/catalog'
+import {
+  normalizeSearchText,
+  parsePriceInputToCents,
+} from '../../domain/validation/catalog'
 import {
   recognizeReceiptPhoto,
   type ReceiptOcrProgress,
@@ -60,6 +63,8 @@ interface ReceiptRow {
   needsReview: boolean
   /** productId existente, 'new' para cadastrar, 'none' para só a compra. */
   productChoice: string
+  /** Produto da base casado automaticamente na leitura, se houve casamento. */
+  matchedProductId?: string
 }
 
 interface ReceiptImportProps {
@@ -208,6 +213,7 @@ function ReceiptImport({
               : {}),
             needsReview: item.needsReview,
             productChoice: matched?.id ?? 'new',
+            ...(matched ? { matchedProductId: matched.id } : {}),
           }
         }),
       )
@@ -408,6 +414,21 @@ function ReceiptImport({
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   }
 
+  // Resumo da prévia: o que já está na base da pessoa e o que é novo.
+  const matchedRows = rows.filter((row) => row.matchedProductId)
+  const newRows = rows.filter((row) => !row.matchedProductId)
+  const allNewRegistered =
+    newRows.length > 0 && newRows.every((row) => row.productChoice === 'new')
+  const allNewSkipped =
+    newRows.length > 0 && newRows.every((row) => row.productChoice === 'none')
+
+  /** Marca todos os itens sem casamento de uma vez; o ajuste fino continua item a item. */
+  const setNewRowsChoice = (choice: 'new' | 'none') => {
+    setRows((current) =>
+      current.map((row) => (row.matchedProductId ? row : { ...row, productChoice: choice })),
+    )
+  }
+
   const addRow = () => {
     setRows((current) => [
       ...current,
@@ -423,9 +444,17 @@ function ReceiptImport({
     ])
   }
 
-  /** Garante produto + apresentação para a linha, criando o que faltar. */
+  /**
+   * Garante produto + apresentação para a linha, criando o que faltar.
+   * Itens repetidos/iguais da mesma nota apontam para o mesmo produto novo
+   * (cache por nome + código), nunca criam dois produtos iguais.
+   */
   const resolveProduct = async (
     row: ReceiptRow,
+    createdNewProducts: Map<
+      string,
+      { product: CatalogProduct; presentationByDraft: Map<string, string> }
+    >,
   ): Promise<{ productId: string; presentationId: string } | undefined> => {
     if (row.productChoice === 'none') return undefined
     const presentationDraft = row.packageQuantity
@@ -435,11 +464,50 @@ function ReceiptImport({
         : { packageQuantity: 1, packageUnit: 'unidade' as const }
 
     if (row.productChoice === 'new') {
+      const draftKey = `${presentationDraft.packageQuantity}|${presentationDraft.packageUnit}`
+      const cacheKey = `${normalizeSearchText(row.description).replace(/\s+/g, ' ')}|${row.code ?? ''}`
+      const cached = createdNewProducts.get(cacheKey)
+      if (cached) {
+        const knownPresentationId = cached.presentationByDraft.get(draftKey)
+        if (knownPresentationId) {
+          return { productId: cached.product.id, presentationId: knownPresentationId }
+        }
+        // Mesmo produto novo, outra apresentação (ex.: 500 ml e 1 L na nota).
+        const updated = await catalogService.updateProduct(cached.product.id, {
+          name: cached.product.name,
+          ...(cached.product.brand ? { brand: cached.product.brand } : {}),
+          ...(cached.product.categoryId ? { categoryId: cached.product.categoryId } : {}),
+          presentations: [
+            ...cached.product.presentations
+              .filter((presentation) => !presentation.isArchived)
+              .map((presentation) => ({
+                id: presentation.id,
+                packageQuantity: presentation.packageQuantity,
+                packageUnit: presentation.packageUnit,
+                ...(presentation.barcode ? { barcode: presentation.barcode } : {}),
+              })),
+            { ...presentationDraft, ...(row.code ? { barcode: row.code } : {}) },
+          ],
+        })
+        const created = updated.presentations.find(
+          (presentation) =>
+            presentation.packageQuantity === presentationDraft.packageQuantity &&
+            presentation.packageUnit === presentationDraft.packageUnit,
+        )
+        if (!created) return undefined
+        cached.product = updated
+        cached.presentationByDraft.set(draftKey, created.id)
+        return { productId: updated.id, presentationId: created.id }
+      }
       const created = await catalogService.createProduct({
         name: row.description.trim(),
         presentations: [
           { ...presentationDraft, ...(row.code ? { barcode: row.code } : {}) },
         ],
+      })
+      createdNewProducts.set(cacheKey, {
+        product: created,
+        presentationByDraft: new Map([[draftKey, created.presentations[0].id]]),
       })
       return { productId: created.id, presentationId: created.presentations[0].id }
     }
@@ -514,8 +582,12 @@ function ReceiptImport({
           ? (await catalogService.createStore({ name: newStoreName.trim() })).id
           : storeChoice
       const items: PurchaseItemDraft[] = []
+      const createdNewProducts = new Map<
+        string,
+        { product: CatalogProduct; presentationByDraft: Map<string, string> }
+      >()
       for (const row of rows) {
-        const resolved = await resolveProduct(row)
+        const resolved = await resolveProduct(row, createdNewProducts)
         items.push({
           ...(resolved ?? {}),
           description: row.description.trim(),
@@ -971,6 +1043,52 @@ function ReceiptImport({
             </FormField>
           </div>
 
+          {rows.length > 0 && (
+            <div className="receipt-products-summary">
+              <p>
+                {matchedRows.length === 0
+                  ? 'Nenhum item casou com produtos da sua base'
+                  : matchedRows.length === 1
+                    ? '1 item casou com um produto da sua base'
+                    : `${matchedRows.length} itens casaram com produtos da sua base`}
+                {' · '}
+                {newRows.length === 0
+                  ? 'nenhum produto novo'
+                  : newRows.length === 1
+                    ? '1 é novo'
+                    : `${newRows.length} são novos`}
+                .
+              </p>
+              {newRows.length > 0 && (
+                <>
+                  <p className="receipt-hint">
+                    Produtos novos são cadastrados na sua base ao confirmar, já com o
+                    preço deste mercado. Item repetido na nota vira um produto só.
+                    Você pode ajustar item a item abaixo.
+                  </p>
+                  <div className="receipt-actions">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={() => setNewRowsChoice('new')}
+                      disabled={allNewRegistered}
+                    >
+                      Cadastrar todos os produtos novos
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => setNewRowsChoice('none')}
+                      disabled={allNewSkipped}
+                    >
+                      Não cadastrar os novos
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="receipt-rows">
             {rows.map((row) => (
               <div key={row.key} className="receipt-row">
@@ -1062,6 +1180,16 @@ function ReceiptImport({
                     <option value="new">Cadastrar como produto novo</option>
                     <option value="none">Não cadastrar (só nesta compra)</option>
                   </select>
+                  {row.productChoice === 'new' && (
+                    <small className="receipt-product-note">
+                      Novo na sua base — será cadastrado ao confirmar.
+                    </small>
+                  )}
+                  {row.productChoice === 'none' && (
+                    <small className="receipt-product-note">
+                      Só nesta compra — não entra na sua base.
+                    </small>
+                  )}
                 </label>
               </div>
             ))}
