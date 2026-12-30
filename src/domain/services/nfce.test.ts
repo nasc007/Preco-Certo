@@ -129,6 +129,33 @@ Chave de acesso:
 ${FICTIONAL_KEY.replace(/(\d{4})(?=\d)/g, '$1 ')}
 `
 
+// Variação real do PDF impresso da consulta SC em outro mercado:
+// unidade com dígito colado ("UN: UN1", "UN: KG1") e, no primeiro
+// item, parêntese do código quebrado entre linhas com o valor total
+// antes do "Qtde.:". Sem tratar isso, nenhum item casava.
+const FICTIONAL_CONSULTA_PDF_TEXT_UN1 = `
+Mercado Exemplo Hipermercado S/A
+CNPJ: 11.222.333/0001-81
+Rua das Flores, 100 , 0 , , Centro , Blumenau , SC
+Sabao Exemplo Cx 1,6kg (Código: 10001 Vl. Total
+) 18,99
+Qtde.: 1 UN: UN1 Vl. Unit.: 18,99
+Cenoura Exemplo kg (Código: 10002 ) Vl. Total
+Qtde.: 0,765 UN: KG1 Vl. Unit.: 7,79 5,96
+Banana Exemplo kg (Código: 10003 ) Vl. Total
+Qtde.: 1,505 UN: KG1 Vl. Unit.: 5,99 9,01
+Qtd. total de itens: 3
+Valor total R$: 33,96
+Descontos R$: 0,59
+Valor a pagar R$:
+33,37
+Forma de pagamento: Valor pago R$:
+Dinheiro 33,37
+Número: 123 Série: 1 Emissão: 10/01/2027 18:30:05 - Via Consumidor
+Chave de acesso:
+${FICTIONAL_KEY.replace(/(\d{4})(?=\d)/g, '$1 ')}
+`
+
 describe('parseNfceQrContent', () => {
   it('lê a URL do QR code oficial e extrai a chave', () => {
     const info = parseNfceQrContent(FICTIONAL_QR_URL)
@@ -225,6 +252,33 @@ describe('parseNfceConsultaContent', () => {
     expect(receipt.discountCents).toBe(200)
     expect(receipt.totalCents).toBe(3598)
     expect(receipt.paymentMethod).toBe('Cartão de débito')
+    expect(receipt.nfceKey).toBe(FICTIONAL_KEY)
+    const sum = receipt.items.reduce((acc, item) => acc + item.totalCents, 0)
+    expect(sum - receipt.discountCents).toBe(receipt.totalCents)
+  })
+
+  it('lê o PDF com unidade UN1/KG1 e parêntese do código quebrado', () => {
+    const receipt = parseNfceConsultaContent(FICTIONAL_CONSULTA_PDF_TEXT_UN1)
+    expect(receipt.storeName).toContain('Mercado Exemplo')
+    expect(receipt.purchasedAt).toBe('2027-01-10T18:30')
+    expect(receipt.items).toHaveLength(3)
+    // Primeiro item: total veio antes do "Qtde.:".
+    expect(receipt.items[0]).toMatchObject({
+      description: 'Sabao Exemplo Cx 1,6kg',
+      quantity: 1,
+      unit: 'unidade',
+      unitPriceCents: 1899,
+      totalCents: 1899,
+    })
+    expect(receipt.items[1]).toMatchObject({
+      quantity: 0.765,
+      unit: 'kg',
+      unitPriceCents: 779,
+      totalCents: 596,
+    })
+    expect(receipt.items[2]).toMatchObject({ quantity: 1.505, unit: 'kg', totalCents: 901 })
+    expect(receipt.discountCents).toBe(59)
+    expect(receipt.totalCents).toBe(3337)
     expect(receipt.nfceKey).toBe(FICTIONAL_KEY)
     const sum = receipt.items.reduce((acc, item) => acc + item.totalCents, 0)
     expect(sum - receipt.discountCents).toBe(receipt.totalCents)

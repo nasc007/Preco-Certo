@@ -50,6 +50,7 @@ import {
   startQrCameraScan,
   type QrCameraSession,
 } from '../../infrastructure/qr/qr-decode'
+import { BUILD_LABEL } from '../../build-info'
 import { centsToInputValue, formatMoney, toDateTimeLocalValue } from '../../shared/utils/format'
 
 interface ReceiptRow {
@@ -144,6 +145,7 @@ function ReceiptImport({
   const [scanning, setScanning] = useState(false)
   const [cameraCount, setCameraCount] = useState(0)
   const [cameraLabel, setCameraLabel] = useState('')
+  const [cameraSettings, setCameraSettings] = useState('')
   const [switchingCamera, setSwitchingCamera] = useState(false)
   const [sourceNote, setSourceNote] = useState('Lançada da foto da nota fiscal.')
 
@@ -287,12 +289,26 @@ function ReceiptImport({
     }
   }
 
+  const describeCamera = (session: QrCameraSession) => {
+    setCameraLabel(session.activeCamera?.label ?? '')
+    const { width, height, zoom } = session.activeSettings
+    setCameraSettings(
+      [
+        width && height ? `${width}×${height}` : '',
+        zoom && zoom > 1 ? `zoom ${zoom.toFixed(1).replace('.', ',')}x` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    )
+  }
+
   const stopScanning = () => {
     cameraSessionRef.current?.stop()
     cameraSessionRef.current = null
     setScanning(false)
     setCameraCount(0)
     setCameraLabel('')
+    setCameraSettings('')
   }
 
   /** Alterna entre as câmeras traseiras até achar a que foca no QR. */
@@ -302,7 +318,7 @@ function ReceiptImport({
     setSwitchingCamera(true)
     try {
       const next = await session.switchCamera()
-      if (next) setCameraLabel(next.label)
+      if (next) describeCamera(session)
     } catch {
       setError(
         'Não consegui trocar de câmera neste aparelho. Continue com a atual ou use o jeito mais fácil: a câmera do celular direto no QR code da nota, salvando o PDF da consulta.',
@@ -326,12 +342,13 @@ function ReceiptImport({
         setScanning(false)
         setCameraCount(0)
         setCameraLabel('')
+        setCameraSettings('')
         cameraSessionRef.current = null
         acceptQrContent(content)
       })
       cameraSessionRef.current = session
       setCameraCount(session.cameras.length)
-      setCameraLabel(session.activeCamera?.label ?? '')
+      describeCamera(session)
     } catch {
       setScanning(false)
       setError(
@@ -766,7 +783,9 @@ function ReceiptImport({
                   instante para focar.
                   {cameraCount > 1 &&
                     ' Se a imagem ficar borrada de perto, toque em “Trocar câmera”: celular com várias traseiras às vezes abre na ultrawide, que não foca no QR pequeno.'}
-                  {cameraLabel && ` Câmera em uso: ${cameraLabel}.`}
+                  {cameraLabel &&
+                    ` Câmera em uso: ${cameraLabel}${cameraSettings ? ` (${cameraSettings})` : ''}.`}
+                  {` Versão do app: ${BUILD_LABEL}.`}
                 </p>
                 <div className="receipt-actions">
                   {cameraCount > 1 && (

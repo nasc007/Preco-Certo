@@ -370,8 +370,15 @@ export function parseNfcePastedText(text: string): ParsedReceipt {
   // solto depois do preço unitário) ou depois do preço unitário
   // (texto copiado, valor na linha seguinte). Itens repetidos são
   // itens distintos da nota: nunca deduplicar linhas iguais aqui.
+  //
+  // Variações reais do PDF impresso (consulta SC, outro mercado):
+  // - a unidade vem com um dígito colado ("UN: UN1", "UN: KG1") —
+  //   sem aceitar o dígito, nenhum item casa e a nota vem vazia;
+  // - no primeiro item, o parêntese do código quebra entre linhas e
+  //   o valor total aparece antes do "Qtde.:":
+  //   "Descrição (Código: 123 Vl. Total\n) 18,99\nQtde.: 1 ...".
   const itemPattern =
-    /([^\n]{3,}?)\s*\(C[óo]digo:\s*([\dA-Za-z.-]+)\s*\)\s*(?:Vl\.\s*Total\s*)?Qtde\.?:\s*([\d.,]+)\s*UN:\s*([A-Za-z]+)\s*Vl\.\s*Unit\.?:\s*([\d.,]+)(?:\s*Vl\.\s*Total)?\s*([\d]{1,3}(?:\.\d{3})*,\d{2})?/gi
+    /([^\n]{3,}?)\s*\(C[óo]digo:\s*([\dA-Za-z.-]+)\s*(?:Vl\.\s*Total\s*)?\)?\s*(?:Vl\.\s*Total\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})?\s*Qtde\.?:\s*([\d.,]+)\s*UN:\s*([A-Za-z]+)\d*\s*Vl\.\s*Unit\.?:\s*([\d.,]+)(?:\s*Vl\.\s*Total)?\s*(\d{1,3}(?:\.\d{3})*,\d{2})?/gi
   for (const match of normalized.matchAll(itemPattern)) {
     const description = match[1]
       .replace(/^.*?(?:DOCUMENTO AUXILIAR[^\n]*\n)?/i, '')
@@ -382,10 +389,16 @@ export function parseNfcePastedText(text: string): ParsedReceipt {
     items.push({
       description,
       ...(code ? { code } : {}),
-      quantity: decimalToNumber(match[3]) || 1,
-      unit: unitFromToken(match[4]),
-      unitPriceCents: moneyToCents(match[5]),
-      totalCents: match[6] ? moneyToCents(match[6]) : 0,
+      quantity: decimalToNumber(match[4]) || 1,
+      unit: unitFromToken(match[5]),
+      unitPriceCents: moneyToCents(match[6]),
+      // Total depois do preço unitário ou, no item quebrado, antes
+      // do "Qtde.:" — o que vier preenchido.
+      totalCents: match[7]
+        ? moneyToCents(match[7])
+        : match[3]
+          ? moneyToCents(match[3])
+          : 0,
     })
   }
 

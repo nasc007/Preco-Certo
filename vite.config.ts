@@ -133,6 +133,17 @@ export default defineConfig(({ command }) => ({
   // servido de qualquer subcaminho) e aceita VITE_BASE_PATH para a
   // publicação no GitHub Pages (/Preco-Certo/).
   base: command === 'serve' ? '/' : process.env.VITE_BASE_PATH || './',
+  // Carimbo do build exibido no scanner (diagnóstico de versão antiga
+  // em cache no aparelho).
+  define: {
+    'import.meta.env.VITE_BUILD_LABEL': JSON.stringify(
+      new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+        timeZone: 'America/Sao_Paulo',
+      }).format(new Date()),
+    ),
+  },
   plugins: [react(), tailwindcss(), ocrAssetsPlugin(), serviceWorkerPlugin()],
   build: {
     rollupOptions: {

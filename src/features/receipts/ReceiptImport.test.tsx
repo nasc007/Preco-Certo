@@ -291,6 +291,7 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
       get activeCamera() {
         return active
       },
+      activeSettings: { width: 1920, height: 1080, zoom: 2 },
       switchCamera,
     }))
     render(
@@ -314,7 +315,11 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
     expect(screen.getByRole('button', { name: /Foto do QR code/ })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /Escanear QR code/ }))
-    expect(await screen.findByText(/Câmera em uso: Back Main Camera/)).toBeTruthy()
+    expect(
+      await screen.findByText(/Câmera em uso: Back Main Camera \(1920×1080 · zoom 2,0x\)/),
+    ).toBeTruthy()
+    // Diagnóstico de versão antiga em cache, visível no scanner.
+    expect(screen.getByText(/Versão do app:/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Trocar câmera/ }))
     expect(await screen.findByText(/Câmera em uso: Back Ultra Wide Camera/)).toBeTruthy()
     expect(switchCamera).toHaveBeenCalledTimes(1)

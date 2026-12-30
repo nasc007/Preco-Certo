@@ -14,7 +14,16 @@
  *   traseiras, `facingMode: environment` sozinho pode cair na ultrawide
  *   (sem foco de perto, não lê QR pequeno de cupom): depois da permissão
  *   as câmeras são enumeradas, a traseira principal é preferida e a tela
- *   oferece "Trocar câmera" para alternar entre as traseiras.
+ *   oferece "Trocar câmera" para alternar entre TODAS as câmeras de
+ *   vídeo (os labels do Chrome Android são genéricos, ex.
+ *   "camera2 2, facing back", e nem sempre dá para saber qual é qual —
+ *   por isso nenhuma câmera é escondida da alternância, a frontal só
+ *   vai para o fim da fila). Zoom de ~2x e ponto de foco central são
+ *   aplicados quando o aparelho expõe esses controles.
+ * - Limite honesto: o navegador não tem o processamento da câmera
+ *   nativa (foco/lente automáticos); o caminho recomendado continua
+ *   sendo a câmera do celular direto no QR → consulta oficial →
+ *   salvar PDF → importar.
  *
  * Nada é enviado para servidor: a imagem é lida em memória e descartada.
  */
@@ -52,12 +61,15 @@ function normalizeCameraLabel(label: string): string {
 }
 
 /**
- * Ordena as câmeras traseiras da mais indicada para a menos indicada
- * para ler QR pequeno de cupom. A principal (wide comum, com foco de
+ * Ordena as câmeras da mais indicada para a menos indicada para ler
+ * QR pequeno de cupom. A traseira principal (wide comum, com foco de
  * perto) vem primeiro; ultrawide, macro, tele e profundidade vão para
- * o fim, porque costumam não focar de perto ou enquadrar mal o QR.
- * Frontal é descartada. Sem label reconhecível, mantém a ordem do
- * aparelho — e o botão "Trocar câmera" deixa a pessoa alternar.
+ * o fim, porque costumam não focar de perto ou enquadrar mal o QR; a
+ * frontal vai por último, mas NÃO é descartada: os labels do Chrome
+ * Android costumam ser genéricos ("camera2 2, facing back") e, sem
+ * saber qual lente é qual, esconder câmera da alternância pode deixar
+ * a pessoa sem a única que foca. Sem label reconhecível, mantém a
+ * ordem do aparelho — e o botão "Trocar câmera" deixa alternar.
  */
 export function rankQrCameras(
   devices: Array<Pick<MediaDeviceInfo, 'deviceId' | 'kind' | 'label'>>,
@@ -72,14 +84,11 @@ export function rankQrCameras(
       points -= 60
     }
     if (/\b(macro|tele(photo)?|zoom|depth|profundidade|tof)\b/.test(text)) points -= 50
+    if (/\b(front|user|selfie|frontal|face)\b/.test(text)) points -= 100
     return points
   }
   return devices
     .filter((device) => device.kind === 'videoinput' && device.deviceId)
-    .filter(
-      (device) =>
-        !/\b(front|user|selfie|frontal|face)\b/.test(normalizeCameraLabel(device.label)),
-    )
     .map((device, index) => ({
       deviceId: device.deviceId,
       label: device.label || `Câmera ${index + 1}`,
@@ -98,12 +107,38 @@ function sourceSize(source: QrImageSource): { width: number; height: number } {
     : { width: source.width, height: source.height }
 }
 
+/** Tentativas de decodificação: (fração central, escala). */
+const JSQR_ATTEMPTS: Array<{ crop: number; scale: number }> = [
+  // Recorte central primeiro: no scanner ao vivo o QR fica no quadro
+  // guia, no centro — e recorte = zoom digital na análise.
+  { crop: 0.45, scale: 1 },
+  { crop: 0.3, scale: 1 },
+  { crop: 0.7, scale: 0.66 },
+  { crop: 1, scale: 0.5 },
+  { crop: 0.45, scale: 0.75 },
+  { crop: 0.3, scale: 0.75 },
+  { crop: 0.7, scale: 1 },
+  { crop: 1, scale: 0.66 },
+  { crop: 1, scale: 0.33 },
+  { crop: 0.7, scale: 0.5 },
+  { crop: 1, scale: 1 },
+]
+
 /**
  * Tenta decodificar com jsQR variando escala e recorte central.
  * Recorte central = zoom digital: o QR passa a ocupar mais da imagem
  * analisada, o que ajuda muito quando ele é pequeno no quadro.
+ *
+ * No scanner ao vivo, `startAttempt`/`maxAttempts` limitam quantas
+ * tentativas rodam por quadro, girando entre elas: rodar as 11 em
+ * todo quadro deixava a análise lenta e o quadro velho, com a pessoa
+ * já tendo mexido o celular. Na foto, roda todas.
  */
-async function decodeWithJsQr(source: QrImageSource): Promise<string | undefined> {
+async function decodeWithJsQr(
+  source: QrImageSource,
+  startAttempt = 0,
+  maxAttempts = JSQR_ATTEMPTS.length,
+): Promise<string | undefined> {
   const { default: jsQR } = await import('jsqr')
   const { width: sourceWidth, height: sourceHeight } = sourceSize(source)
   if (sourceWidth === 0 || sourceHeight === 0) return undefined
@@ -112,22 +147,17 @@ async function decodeWithJsQr(source: QrImageSource): Promise<string | undefined
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) return undefined
 
-  // (fração central da imagem, escalas tentadas nessa fração)
-  const attempts: Array<{ crop: number; scales: number[] }> = [
-    { crop: 1, scales: [1, 0.66, 0.5, 0.33] },
-    { crop: 0.7, scales: [1, 0.66, 0.5] },
-    { crop: 0.45, scales: [1, 0.75] },
-  ]
   // Teto de resolução da análise: acima disso o jsQR fica lento sem
   // ganhar leitura (o QR de cupom decodifica melhor reduzido).
   const maxSide = 1600
 
-  for (const { crop, scales } of attempts) {
+  for (let step = 0; step < Math.min(maxAttempts, JSQR_ATTEMPTS.length); step += 1) {
+    const { crop, scale } = JSQR_ATTEMPTS[(startAttempt + step) % JSQR_ATTEMPTS.length]
     const cropWidth = Math.round(sourceWidth * crop)
     const cropHeight = Math.round(sourceHeight * crop)
     const cropX = Math.round((sourceWidth - cropWidth) / 2)
     const cropY = Math.round((sourceHeight - cropHeight) / 2)
-    for (const scale of scales) {
+    {
       let width = Math.round(cropWidth * scale)
       let height = Math.round(cropHeight * scale)
       const longest = Math.max(width, height)
@@ -181,13 +211,18 @@ export async function decodeQrFromPhoto(file: File): Promise<string | undefined>
 
 export interface QrCameraSession {
   stop: () => void
-  /** Câmeras traseiras disponíveis, da mais indicada para a menos. */
+  /** Câmeras de vídeo disponíveis, da mais indicada para a menos. */
   cameras: QrCameraOption[]
   /** Câmera em uso agora (undefined se o aparelho não identificar). */
   activeCamera: QrCameraOption | undefined
   /**
-   * Alterna para a próxima câmera traseira e devolve a que entrou em
-   * uso. Devolve undefined quando só há uma câmera.
+   * Diagnóstico da câmera em uso (resolução real e zoom aplicado),
+   * para a tela mostrar e a pessoa confirmar o que abriu.
+   */
+  activeSettings: { width?: number; height?: number; zoom?: number }
+  /**
+   * Alterna para a próxima câmera e devolve a que entrou em uso.
+   * Devolve undefined quando só há uma câmera.
    */
   switchCamera: () => Promise<QrCameraOption | undefined>
 }
@@ -199,20 +234,57 @@ const QR_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
   height: { ideal: 1080 },
 }
 
-/** Foco contínuo, quando o aparelho expõe o controle. */
-async function applyContinuousFocus(stream: MediaStream): Promise<void> {
+/**
+ * Ajustes que ajudam QR pequeno de cupom, quando o aparelho expõe os
+ * controles: foco contínuo com ponto de foco no centro do quadro
+ * (onde fica o quadro guia) e zoom de ~2x (o QR ocupa mais pixels
+ * sem precisar encostar o celular no papel, onde a lente não foca).
+ * Cada ajuste é tentado isolado: um que o aparelho recuse não derruba
+ * os outros nem o scanner.
+ */
+async function applyCameraTuning(stream: MediaStream): Promise<void> {
   const [track] = stream.getVideoTracks()
-  try {
-    const capabilities = track?.getCapabilities?.() as
-      | { focusMode?: string[] }
-      | undefined
-    if (track && capabilities?.focusMode?.includes('continuous')) {
-      await track.applyConstraints({
-        advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
-      })
+  if (!track) return
+  const capabilities = track.getCapabilities?.() as
+    | {
+        focusMode?: string[]
+        pointsOfInterest?: unknown
+        zoom?: { min?: number; max?: number }
+      }
+    | undefined
+  const advanced: MediaTrackConstraintSet[] = []
+  if (capabilities?.focusMode?.includes('continuous')) {
+    advanced.push({ focusMode: 'continuous' } as MediaTrackConstraintSet)
+  }
+  if (capabilities?.pointsOfInterest) {
+    advanced.push({
+      pointsOfInterest: [{ x: 0.5, y: 0.5 }],
+    } as MediaTrackConstraintSet)
+  }
+  const zoomMax = capabilities?.zoom?.max
+  if (zoomMax !== undefined && zoomMax >= 1.5) {
+    const zoomMin = capabilities?.zoom?.min ?? 1
+    advanced.push({
+      zoom: Math.min(Math.max(2, zoomMin), zoomMax),
+    } as MediaTrackConstraintSet)
+  }
+  for (const constraint of advanced) {
+    try {
+      await track.applyConstraints({ advanced: [constraint] })
+    } catch {
+      // Controle recusado pelo aparelho: segue sem ele.
     }
-  } catch {
-    // Sem foco contínuo, segue com o foco padrão do aparelho.
+  }
+}
+
+function streamSettings(stream: MediaStream): QrCameraSession['activeSettings'] {
+  const settings = stream.getVideoTracks()[0]?.getSettings?.() as
+    | { width?: number; height?: number; zoom?: number }
+    | undefined
+  return {
+    ...(settings?.width ? { width: settings.width } : {}),
+    ...(settings?.height ? { height: settings.height } : {}),
+    ...(settings?.zoom ? { zoom: settings.zoom } : {}),
   }
 }
 
@@ -263,7 +335,7 @@ export async function startQrCameraScan(
     }
   }
 
-  await applyContinuousFocus(stream)
+  await applyCameraTuning(stream)
   video.srcObject = stream
   video.setAttribute('playsinline', 'true')
   await video.play()
@@ -271,6 +343,7 @@ export async function startQrCameraScan(
   const detector = barcodeDetector()
   let stopped = false
   let decoding = false
+  let attemptOffset = 0
   let timer: number | undefined
 
   const stop = () => {
@@ -293,7 +366,7 @@ export async function startQrCameraScan(
     stream.getTracks().forEach((item) => item.stop())
     stream = nextStream
     activeCamera = next
-    await applyContinuousFocus(stream)
+    await applyCameraTuning(stream)
     video.srcObject = stream
     await video.play()
     return next
@@ -314,7 +387,11 @@ export async function startQrCameraScan(
           return
         }
       }
-      const value = await decodeWithJsQr(video)
+      // Poucas tentativas por quadro, girando entre recortes/escalas:
+      // analisar o quadro fresco vale mais que esgotar as tentativas
+      // num quadro já velho.
+      const value = await decodeWithJsQr(video, attemptOffset, 3)
+      attemptOffset = (attemptOffset + 3) % JSQR_ATTEMPTS.length
       if (value && !stopped) {
         stop()
         onCode(value)
@@ -332,6 +409,9 @@ export async function startQrCameraScan(
     cameras,
     get activeCamera() {
       return activeCamera
+    },
+    get activeSettings() {
+      return streamSettings(stream)
     },
     switchCamera,
   }
