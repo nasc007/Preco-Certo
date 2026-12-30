@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import { CircleCheck, CircleAlert, Info } from 'lucide-react'
 
 interface InlineNoticeProps {
   kind: 'success' | 'error' | 'info'
-  children: string
+  children: ReactNode
 }
 
 function InlineNotice({ kind, children }: InlineNoticeProps) {

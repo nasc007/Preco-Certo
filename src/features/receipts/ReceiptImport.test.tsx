@@ -275,6 +275,51 @@ describe('ReceiptImport (QR code da NFC-e)', () => {
     expect(draft.items).toHaveLength(2)
   })
 
+  it('destaca o jeito mais fácil (câmera do celular no QR) e oferece Trocar câmera no scanner', async () => {
+    const cameras = [
+      { deviceId: 'principal', label: 'Back Main Camera' },
+      { deviceId: 'ultra', label: 'Back Ultra Wide Camera' },
+    ]
+    let active = cameras[0]
+    const switchCamera = vi.fn(async () => {
+      active = cameras[(cameras.indexOf(active) + 1) % cameras.length]
+      return active
+    })
+    const startScan = vi.fn(async () => ({
+      stop: vi.fn(),
+      cameras,
+      get activeCamera() {
+        return active
+      },
+      switchCamera,
+    }))
+    render(
+      <ReceiptImport
+        products={[]}
+        stores={[]}
+        purchases={[]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        startScan={startScan as never}
+      />,
+    )
+
+    // Orientação oficial em destaque, sem remover os outros caminhos.
+    expect(screen.getByText(/Jeito mais fácil:/)).toBeTruthy()
+    expect(
+      screen.getByText(/aponte a câmera do celular para o QR code da nota/),
+    ).toBeTruthy()
+    expect(screen.getAllByText(/Imprimir → Salvar como PDF/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /Importar PDF ou XML da nota/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Foto do QR code/ })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Escanear QR code/ }))
+    expect(await screen.findByText(/Câmera em uso: Back Main Camera/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Trocar câmera/ }))
+    expect(await screen.findByText(/Câmera em uso: Back Ultra Wide Camera/)).toBeTruthy()
+    expect(switchCamera).toHaveBeenCalledTimes(1)
+  })
+
   it('chave manual inválida é recusada com explicação', async () => {
     render(
       <ReceiptImport
@@ -480,7 +525,7 @@ describe('ReceiptImport (PDF/XML da nota)', () => {
         extractPdf={extractPdf}
       />,
     )
-    expect(screen.getByText(/Imprimir → Salvar como PDF/)).toBeTruthy()
+    expect(screen.getAllByText(/Imprimir → Salvar como PDF/).length).toBeGreaterThan(0)
     fireEvent.change(screen.getByLabelText('Escolher arquivo PDF ou XML da nota fiscal'), {
       target: {
         files: [new File(['%PDF-ficticio'], 'consulta.pdf', { type: 'application/pdf' })],

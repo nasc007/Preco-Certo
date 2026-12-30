@@ -8,6 +8,7 @@ import {
   QrCode,
   RotateCw,
   ScanLine,
+  SwitchCamera,
   Trash2,
 } from 'lucide-react'
 import { catalogService, purchaseService } from '../../app/container'
@@ -81,6 +82,8 @@ interface ReceiptImportProps {
   fetchConsulta?: typeof fetchNfceConsulta
   /** Injetável para teste; em produção extrai o texto do PDF no aparelho. */
   extractPdf?: typeof extractPdfText
+  /** Injetável para teste; em produção escaneia o QR pela câmera ao vivo. */
+  startScan?: typeof startQrCameraScan
 }
 
 const unitOptions: Array<{ value: PlannedUnit; label: string }> = [
@@ -119,6 +122,7 @@ function ReceiptImport({
   decodeQr = decodeQrFromPhoto,
   fetchConsulta = fetchNfceConsulta,
   extractPdf = extractPdfText,
+  startScan = startQrCameraScan,
 }: ReceiptImportProps) {
   const activeStores = stores.filter((store) => !store.isArchived)
   const activeProducts = products.filter((product) => !product.isArchived)
@@ -138,6 +142,9 @@ function ReceiptImport({
   const [fetching, setFetching] = useState(false)
   const [fetchBlocked, setFetchBlocked] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const [cameraCount, setCameraCount] = useState(0)
+  const [cameraLabel, setCameraLabel] = useState('')
+  const [switchingCamera, setSwitchingCamera] = useState(false)
   const [sourceNote, setSourceNote] = useState('Lançada da foto da nota fiscal.')
 
   useEffect(
@@ -284,6 +291,25 @@ function ReceiptImport({
     cameraSessionRef.current?.stop()
     cameraSessionRef.current = null
     setScanning(false)
+    setCameraCount(0)
+    setCameraLabel('')
+  }
+
+  /** Alterna entre as câmeras traseiras até achar a que foca no QR. */
+  const switchCamera = async () => {
+    const session = cameraSessionRef.current
+    if (!session || switchingCamera) return
+    setSwitchingCamera(true)
+    try {
+      const next = await session.switchCamera()
+      if (next) setCameraLabel(next.label)
+    } catch {
+      setError(
+        'Não consegui trocar de câmera neste aparelho. Continue com a atual ou use o jeito mais fácil: a câmera do celular direto no QR code da nota, salvando o PDF da consulta.',
+      )
+    } finally {
+      setSwitchingCamera(false)
+    }
   }
 
   const startScanning = async () => {
@@ -296,11 +322,16 @@ function ReceiptImport({
       return
     }
     try {
-      cameraSessionRef.current = await startQrCameraScan(videoRef.current, (content) => {
+      const session = await startScan(videoRef.current, (content) => {
         setScanning(false)
+        setCameraCount(0)
+        setCameraLabel('')
         cameraSessionRef.current = null
         acceptQrContent(content)
       })
+      cameraSessionRef.current = session
+      setCameraCount(session.cameras.length)
+      setCameraLabel(session.activeCamera?.label ?? '')
     } catch {
       setScanning(false)
       setError(
@@ -633,6 +664,12 @@ function ReceiptImport({
 
       {!parsed && (
         <div className="receipt-step">
+          <InlineNotice kind="success">
+            <strong>Jeito mais fácil:</strong> aponte a câmera do celular para o QR
+            code da nota — ela abre a consulta oficial com a lista de compras; lá,
+            toque em <strong>Imprimir → Salvar como PDF</strong> e importe o PDF
+            aqui embaixo.
+          </InlineNotice>
           {/* --- PDF/XML da nota (arquivo da consulta oficial) --- */}
           <div className="receipt-qr">
             <h3 className="receipt-section-title">
@@ -727,8 +764,22 @@ function ReceiptImport({
                   com boa luz e sem sombra. Aproxime devagar até focar e segure firme
                   por alguns segundos — QR de cupom é pequeno e a câmera precisa de um
                   instante para focar.
+                  {cameraCount > 1 &&
+                    ' Se a imagem ficar borrada de perto, toque em “Trocar câmera”: celular com várias traseiras às vezes abre na ultrawide, que não foca no QR pequeno.'}
+                  {cameraLabel && ` Câmera em uso: ${cameraLabel}.`}
                 </p>
                 <div className="receipt-actions">
+                  {cameraCount > 1 && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void switchCamera()}
+                      disabled={switchingCamera}
+                    >
+                      <SwitchCamera size={16} aria-hidden="true" />
+                      {switchingCamera ? 'Trocando…' : 'Trocar câmera'}
+                    </button>
+                  )}
                   <button type="button" className="secondary-button" onClick={stopScanning}>
                     Parar câmera
                   </button>
