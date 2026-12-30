@@ -80,6 +80,17 @@ export interface ShoppingList extends ArchivableEntity {
   name: string
   lastUsedAt?: string
   completedAt?: string
+  /** Compra do histórico que originou esta lista, quando criada dela. */
+  sourcePurchaseId?: string
+}
+
+export interface ListFromPurchaseResult {
+  list: ShoppingList
+  itemCount: number
+  linkedItemCount: number
+  standaloneItemCount: number
+  /** true quando a lista já existia (toque repetido não duplica). */
+  alreadyExisted: boolean
 }
 
 export interface ShoppingListItem extends ArchivableEntity {

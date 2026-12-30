@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pencil, Plus, QrCode, ReceiptText, Trash2 } from 'lucide-react'
+import { ClipboardList, Pencil, Plus, QrCode, ReceiptText, Trash2 } from 'lucide-react'
 import { catalogService, purchaseService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
@@ -12,6 +12,7 @@ import type {
   ShoppingList,
   Store,
 } from '../../domain/entities/catalog'
+import { suggestedListNameFromPurchase } from '../../domain/services/purchase-prices'
 import { formatDateTime, formatMoney, formatQuantity } from '../../shared/utils/format'
 import PurchaseFlow from '../purchases/PurchaseFlow'
 import ReceiptImport from '../receipts/ReceiptImport'
@@ -30,6 +31,9 @@ function HistoryPage() {
   const [showFlow, setShowFlow] = useState(false)
   const [showReceipt, setShowReceipt] = useState(false)
   const [editing, setEditing] = useState<PurchaseWithItems | undefined>(undefined)
+  const [creatingListFor, setCreatingListFor] = useState<PurchaseWithItems | null>(null)
+  const [newListName, setNewListName] = useState('')
+  const [savingList, setSavingList] = useState(false)
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -77,6 +81,42 @@ function HistoryPage() {
       text: `${wasEditing ? 'Compra corrigida' : 'Compra registrada'}: ${formatMoney(result.purchase.totalCents)} em ${result.purchase.storeNameSnapshot}.${extras ? ` ${extras}` : ''}`,
     })
     await reload()
+  }
+
+  const openCreateList = (entry: PurchaseWithItems) => {
+    setCreatingListFor(entry)
+    setNewListName(suggestedListNameFromPurchase(entry))
+  }
+
+  const confirmCreateList = async () => {
+    if (!creatingListFor || savingList) return
+    if (!newListName.trim()) {
+      setNotice({ kind: 'error', text: 'Informe o nome da nova lista.' })
+      return
+    }
+    setSavingList(true)
+    try {
+      const result = await shoppingListService.createFromPurchase(
+        creatingListFor.purchase.id,
+        newListName,
+      )
+      setCreatingListFor(null)
+      setSelected(null)
+      setNotice({
+        kind: 'success',
+        text: result.alreadyExisted
+          ? `A lista “${result.list.name}” já existia com ${result.itemCount} item(ns) desta compra — nada foi duplicado. Ela está em Minhas listas e já pode ser comparada.`
+          : `Lista “${result.list.name}” criada com ${result.itemCount} item(ns) desta compra (${result.linkedItemCount} ligado(s) à sua base, ${result.standaloneItemCount} avulso(s)). Ela está em Minhas listas e já pode ser comparada com os preços reais pagos.`,
+      })
+      await reload()
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Não foi possível criar a lista desta compra.',
+      })
+    } finally {
+      setSavingList(false)
+    }
   }
 
   const removePurchase = async (entry: PurchaseWithItems) => {
@@ -257,6 +297,14 @@ function HistoryPage() {
             <button
               type="button"
               className="secondary-button"
+              onClick={() => openCreateList(selected)}
+            >
+              <ClipboardList size={15} aria-hidden="true" />
+              Criar lista desta compra
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
               onClick={() => {
                 setEditing(selected)
                 setSelected(null)
@@ -268,6 +316,52 @@ function HistoryPage() {
             </button>
             <button type="button" className="primary-button" onClick={() => setSelected(null)}>
               Fechar
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {creatingListFor && (
+        <Modal
+          title="Criar lista desta compra"
+          description={`Nova lista com os ${creatingListFor.items.length} item(ns) e quantidades da compra em ${creatingListFor.purchase.storeNameSnapshot} (${formatDateTime(creatingListFor.purchase.purchasedAt)}), para repetir no mês seguinte. Nenhum preço é inventado: a estimativa usa só preços reais já conhecidos.`}
+          onClose={() => {
+            if (!savingList) setCreatingListFor(null)
+          }}
+        >
+          <label className="form-field">
+            <span className="field-label">Nome da nova lista</span>
+            <input
+              className="field-control"
+              value={newListName}
+              maxLength={100}
+              onChange={(event) => setNewListName(event.target.value)}
+              aria-label="Nome da nova lista"
+            />
+          </label>
+          <p className="purchase-detail-note">
+            {creatingListFor.items.filter((item) => item.productId).length} item(ns)
+            ligado(s) à sua base de produtos e{' '}
+            {creatingListFor.items.filter((item) => !item.productId).length} avulso(s).
+            Item avulso entra na lista, mas só compara preço depois de cadastrar o
+            produto na base.
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={savingList}
+              onClick={() => setCreatingListFor(null)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={savingList || !newListName.trim()}
+              onClick={() => void confirmCreateList()}
+            >
+              {savingList ? 'Criando lista...' : 'Criar lista'}
             </button>
           </div>
         </Modal>

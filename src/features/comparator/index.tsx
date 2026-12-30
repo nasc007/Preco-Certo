@@ -21,6 +21,7 @@ import {
   getPriceFreshness,
   priceCentsPerBaseUnit,
 } from '../../domain/services/price-comparison'
+import type { PurchasePriceSummary } from '../../domain/services/purchase-prices'
 import PriceForm from '../prices/PriceForm'
 
 type ViewTab = 'product' | 'list'
@@ -72,17 +73,21 @@ function ComparatorPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
   const [showPriceForm, setShowPriceForm] = useState(false)
+  const [purchaseSummary, setPurchaseSummary] = useState<PurchasePriceSummary | null>(null)
 
   const reload = useCallback(async () => {
     setErrorMessage('')
     setLoading(true)
     try {
-      const [nextProducts, nextCategories, nextStores, nextLists] = await Promise.all([
-        catalogService.listProducts({ status: 'all' }),
-        catalogService.listCategories('all'),
-        catalogService.listStores({ status: 'all' }),
-        shoppingListService.list({ status: 'active' }),
-      ])
+      const [nextProducts, nextCategories, nextStores, nextLists, nextSummary] =
+        await Promise.all([
+          catalogService.listProducts({ status: 'all' }),
+          catalogService.listCategories('all'),
+          catalogService.listStores({ status: 'all' }),
+          shoppingListService.list({ status: 'active' }),
+          priceService.purchasePriceSummary(),
+        ])
+      setPurchaseSummary(nextSummary)
       setProducts(nextProducts)
       setCategories(nextCategories)
       setStores(nextStores)
@@ -252,6 +257,28 @@ function ComparatorPage() {
           depois. Gasto só entra quando você finaliza uma compra.
         </Tip>
       </div>
+      <div className="mb-4">
+        <Tip id="compras-da-nota-na-comparacao">
+          Compras lançadas da nota entram na comparação com o{' '}
+          <strong>preço real pago</strong>, naquele mercado e data. Para repetir uma
+          compra no mês seguinte, abra ela no Histórico e toque em{' '}
+          <strong>“Criar lista desta compra”</strong> — a lista nova já pode ser
+          comparada aqui.
+        </Tip>
+      </div>
+      {purchaseSummary && purchaseSummary.unlinkedItemCount > 0 && (
+        <div className="mb-4">
+          <InlineNotice kind="info">
+            {purchaseSummary.unlinkedItemCount} item(ns) de compras registradas ainda
+            não entram na comparação porque não têm produto cadastrado na sua base
+            {purchaseSummary.unlinkedDescriptions.length > 0
+              ? ` (ex.: ${purchaseSummary.unlinkedDescriptions.join(', ')})`
+              : ''}
+            . Cadastre o produto na base e lance a próxima nota ligando o item a ele
+            para o preço real pago passar a comparar.
+          </InlineNotice>
+        </div>
+      )}
       {notice && <div className="mb-4"><InlineNotice kind={notice.kind}>{notice.text}</InlineNotice></div>}
       {errorMessage && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -475,10 +502,13 @@ function ComparatorPage() {
               {listItemsWithoutAnyPrice.length > 0 && (
                 <section className="comparator-section">
                   <h2>Itens sem preço conhecido</h2>
-                  <p>Não há observações compatíveis para estes itens em nenhum supermercado ativo.</p>
+                  <p>Não há preços compatíveis para estes itens em nenhum supermercado ativo. Item avulso, sem produto da base, só compara depois de cadastrar o produto.</p>
                   <ul className="unpriced-items">
                     {listItemsWithoutAnyPrice.map((item) => (
-                      <li key={item.id}>{item.description}</li>
+                      <li key={item.id}>
+                        {item.description}
+                        {!item.productId ? ' — sem produto da base (cadastre para comparar)' : ''}
+                      </li>
                     ))}
                   </ul>
                 </section>

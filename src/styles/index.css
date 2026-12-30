@@ -2118,6 +2118,13 @@ a:focus-visible {
   color: var(--pc-77827a);
 }
 
+.purchase-detail-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--pc-77827a);
+}
+
 .dashboard-panel {
   border: 1px solid var(--pc-e8ebe4);
   border-radius: 20px;

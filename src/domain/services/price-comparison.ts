@@ -96,16 +96,19 @@ function estimateLine(
   item: ShoppingListItem,
   observation: PriceObservation,
 ): number | undefined {
-  if (
-    item.plannedUnit !== 'pacote' ||
-    item.presentationQuantitySnapshot === undefined ||
-    item.presentationUnitSnapshot === undefined ||
-    !sameDimension(item.presentationUnitSnapshot, observation.packageUnitSnapshot)
-  ) {
+  // Item por pacote: quantidade planejada × tamanho da apresentação.
+  // Item por kg/L/g/ml/unidade (comum em lista criada de compra da nota):
+  // quantidade planejada na própria unidade, convertida para a base.
+  const plannedUnit: PackageUnit | undefined =
+    item.plannedUnit === 'pacote' ? item.presentationUnitSnapshot : item.plannedUnit
+  if (!plannedUnit || !sameDimension(plannedUnit, observation.packageUnitSnapshot)) {
     return undefined
   }
-  const targetFactor = unitMetadata[item.presentationUnitSnapshot].factor
-  const targetBaseQuantity = item.presentationQuantitySnapshot * targetFactor * item.plannedQuantity
+  const perPlannedUnit =
+    item.plannedUnit === 'pacote' ? item.presentationQuantitySnapshot : 1
+  if (perPlannedUnit === undefined) return undefined
+  const targetBaseQuantity =
+    perPlannedUnit * unitMetadata[plannedUnit].factor * item.plannedQuantity
   return Math.round(priceCentsPerBaseUnit(observation) * targetBaseQuantity)
 }
 
@@ -128,9 +131,11 @@ export function compareShoppingListPrices(
   const lines: ComparableListLine[] = activeItems.map((item) => {
     const observationsForProduct = item.productId ? byProduct.get(item.productId) ?? [] : []
     const latestPerStore = new Map<string, PriceObservation>()
+    const plannedUnit: PackageUnit | undefined =
+      item.plannedUnit === 'pacote' ? item.presentationUnitSnapshot : item.plannedUnit
     for (const observation of latestByDate(observationsForProduct)) {
-      if (!item.presentationUnitSnapshot ||
-        !sameDimension(item.presentationUnitSnapshot, observation.packageUnitSnapshot)) continue
+      if (!plannedUnit ||
+        !sameDimension(plannedUnit, observation.packageUnitSnapshot)) continue
       if (!latestPerStore.has(observation.storeId)) {
         latestPerStore.set(observation.storeId, observation)
       }

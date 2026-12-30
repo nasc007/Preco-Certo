@@ -22,9 +22,11 @@ export const shoppingListService = new ShoppingListService(
   new DexieShoppingListRepository(),
 )
 
-export const priceService = new PriceService(new DexiePriceRepository())
+const purchaseRepository = new DexiePurchaseRepository()
 
-export const purchaseService = new PurchaseService(new DexiePurchaseRepository())
+export const priceService = new PriceService(new DexiePriceRepository(), purchaseRepository)
+
+export const purchaseService = new PurchaseService(purchaseRepository)
 
 export const listTransferService = new ListTransferService(
   new DexieShoppingListRepository(),

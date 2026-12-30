@@ -1,5 +1,6 @@
 import type { ShoppingListRepository } from '../../application/ports/list-repositories'
 import type {
+  ListFromPurchaseResult,
   ListImportResult,
   Product,
   ProductPresentation,
@@ -14,9 +15,11 @@ import {
   uniqueImportedListName,
   type ParsedMercadoFile,
 } from '../../domain/services/list-export'
+import { listItemDraftsFromPurchase } from '../../domain/services/purchase-prices'
 import {
   getPresentationLabel,
   normalizeSearchText,
+  PurchaseNotFoundError,
   ShoppingListNotFoundError,
 } from '../../domain/validation/catalog'
 import { createUuidV4 } from '../../shared/utils/uuid'
@@ -264,6 +267,118 @@ export class DexieShoppingListRepository implements ShoppingListRepository {
       await this.db.shoppingListItems.update(target.id, { sortOrder: current.sortOrder })
       await this.db.shoppingLists.update(listId, { updatedAt: new Date().toISOString() })
     })
+  }
+
+  async createFromPurchase(
+    purchaseId: string,
+    name: string,
+  ): Promise<ListFromPurchaseResult> {
+    return this.db.transaction(
+      'rw',
+      [
+        this.db.shoppingLists,
+        this.db.shoppingListItems,
+        this.db.products,
+        this.db.productPresentations,
+        this.db.purchases,
+        this.db.purchaseItems,
+      ],
+      async () => {
+        const purchase = await this.db.purchases.get(purchaseId)
+        if (!purchase) throw new PurchaseNotFoundError()
+        const purchaseItems = (
+          await this.db.purchaseItems.where('purchaseId').equals(purchaseId).toArray()
+        ).sort((left, right) => left.sortOrder - right.sortOrder)
+        if (purchaseItems.length === 0) {
+          throw new PurchaseNotFoundError('Itens da compra')
+        }
+
+        // Toque repetido (ou repetir com o mesmo nome) não duplica a lista.
+        const existing = (await this.db.shoppingLists.toArray()).find(
+          (list) =>
+            !list.isArchived &&
+            list.sourcePurchaseId === purchaseId &&
+            normalizeSearchText(list.name) === normalizeSearchText(name),
+        )
+        const drafts = listItemDraftsFromPurchase({ purchase, items: purchaseItems })
+        if (existing) {
+          const existingItems = await this.db.shoppingListItems
+            .where('listId')
+            .equals(existing.id)
+            .toArray()
+          const active = existingItems.filter((item) => !item.isArchived)
+          return {
+            list: existing,
+            itemCount: active.length,
+            linkedItemCount: active.filter((item) => item.productId).length,
+            standaloneItemCount: active.filter((item) => !item.productId).length,
+            alreadyExisted: true,
+          }
+        }
+
+        const now = new Date().toISOString()
+        const list: ShoppingList = {
+          id: makeId(),
+          name,
+          sourcePurchaseId: purchaseId,
+          createdAt: now,
+          updatedAt: now,
+          lastUsedAt: now,
+          isArchived: false,
+        }
+        await this.db.shoppingLists.add(list)
+
+        const items: ShoppingListItem[] = []
+        for (const [index, draft] of drafts.entries()) {
+          // Produto/apresentação que sumiu da base vira item avulso,
+          // mantendo descrição e apresentação anotadas da compra.
+          let productId = draft.productId
+          let presentationId = draft.presentationId
+          if (productId) {
+            const product = await this.db.products.get(productId)
+            const presentation = presentationId
+              ? await this.db.productPresentations.get(presentationId)
+              : undefined
+            if (!product || !presentation || presentation.productId !== product.id) {
+              productId = undefined
+              presentationId = undefined
+            }
+          }
+          items.push({
+            id: makeId(),
+            listId: list.id,
+            ...(productId ? { productId } : {}),
+            ...(presentationId ? { presentationId } : {}),
+            description: draft.description,
+            ...(draft.brandSnapshot ? { brandSnapshot: draft.brandSnapshot } : {}),
+            ...(draft.presentationLabelSnapshot
+              ? { presentationLabelSnapshot: draft.presentationLabelSnapshot }
+              : {}),
+            ...(draft.presentationQuantitySnapshot !== undefined
+              ? { presentationQuantitySnapshot: draft.presentationQuantitySnapshot }
+              : {}),
+            ...(draft.presentationUnitSnapshot
+              ? { presentationUnitSnapshot: draft.presentationUnitSnapshot }
+              : {}),
+            plannedQuantity: draft.plannedQuantity,
+            plannedUnit: draft.plannedUnit,
+            checked: false,
+            sortOrder: index,
+            createdAt: now,
+            updatedAt: now,
+            isArchived: false,
+          })
+        }
+        await this.db.shoppingListItems.bulkAdd(items)
+        return {
+          list,
+          itemCount: items.length,
+          linkedItemCount: items.filter((item) => item.productId).length,
+          standaloneItemCount: items.filter((item) => !item.productId).length,
+          alreadyExisted: false,
+        }
+      },
+    )
   }
 
   async importMercadoList(parsed: ParsedMercadoFile): Promise<ListImportResult> {

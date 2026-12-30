@@ -65,4 +65,11 @@ export class ShoppingListService {
   moveItem(listId: string, itemId: string, direction: 'up' | 'down'): Promise<void> {
     return this.repository.moveItem(listId, itemId, direction)
   }
+
+  createFromPurchase(purchaseId: string, name: string) {
+    return this.repository.createFromPurchase(
+      purchaseId,
+      validateShoppingListDraft({ name }).name,
+    )
+  }
 }

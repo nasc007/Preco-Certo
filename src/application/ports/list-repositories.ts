@@ -1,4 +1,5 @@
 import type {
+  ListFromPurchaseResult,
   ListImportResult,
   ShoppingList,
   ShoppingListDraft,
@@ -26,4 +27,10 @@ export interface ShoppingListRepository {
    * catálogo e cria os que faltarem, tudo em uma transação.
    */
   importMercadoList(parsed: ParsedMercadoFile): Promise<ListImportResult>
+  /**
+   * Cria uma lista nova com os itens/quantidades de uma compra do
+   * histórico (ex.: compra importada da nota, para repetir no mês
+   * seguinte). Toque repetido com o mesmo nome não duplica a lista.
+   */
+  createFromPurchase(purchaseId: string, name: string): Promise<ListFromPurchaseResult>
 }
