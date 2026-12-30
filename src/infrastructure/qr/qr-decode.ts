@@ -8,18 +8,19 @@
  *   digital), porque o QR do cupom é pequeno, costuma ficar no centro
  *   do enquadramento e decodifica melhor reduzido/recortado do que na
  *   resolução cheia com o cupom inteiro ao redor.
- * - Câmera ao vivo (getUserMedia) em resolução alta quando disponível,
- *   com foco contínuo: HTTPS + permissão da pessoa. Sem
- *   suporte/permissão, a tela cai para foto do QR. Em celular com várias
- *   traseiras, `facingMode: environment` sozinho pode cair na ultrawide
- *   (sem foco de perto, não lê QR pequeno de cupom): depois da permissão
- *   as câmeras são enumeradas, a traseira principal é preferida e a tela
- *   oferece "Trocar câmera" para alternar entre TODAS as câmeras de
- *   vídeo (os labels do Chrome Android são genéricos, ex.
- *   "camera2 2, facing back", e nem sempre dá para saber qual é qual —
- *   por isso nenhuma câmera é escondida da alternância, a frontal só
- *   vai para o fim da fila). Zoom de ~2x e ponto de foco central são
- *   aplicados quando o aparelho expõe esses controles.
+ * - Câmera ao vivo (getUserMedia) com foco contínuo: HTTPS +
+ *   permissão da pessoa. Sem suporte/permissão, a tela cai para foto
+ *   do QR. Em celular com várias traseiras, `facingMode: environment`
+ *   sozinho pode cair na ultrawide (sem foco de perto, não lê QR
+ *   pequeno de cupom): depois da permissão as câmeras são enumeradas
+ *   e a preferida é a traseira principal — nos labels genéricos do
+ *   Chrome Android ("camera 0, facing back", "camera2 2, facing
+ *   back"), a de MENOR índice entre as traseiras, que no Galaxy do
+ *   Alessandro foi a de imagem mais nítida em teste real (30/12/2026).
+ *   A tela oferece "Trocar câmera" para alternar entre TODAS as
+ *   câmeras de vídeo (nenhuma é escondida da alternância, a frontal
+ *   só vai para o fim da fila). Zoom de ~2x e ponto de foco central
+ *   são aplicados quando o aparelho expõe esses controles.
  * - Limite honesto: o navegador não tem o processamento da câmera
  *   nativa (foco/lente automáticos); o caminho recomendado continua
  *   sendo a câmera do celular direto no QR → consulta oficial →
@@ -61,15 +62,28 @@ function normalizeCameraLabel(label: string): string {
 }
 
 /**
+ * Índice da câmera no label genérico do Chrome Android:
+ * "camera 0, facing back" e "camera2 2, facing back" (API camera2,
+ * id 2) devolvem 0 e 2. Sem índice reconhecível, undefined.
+ */
+function cameraLabelIndex(normalizedLabel: string): number | undefined {
+  const match = normalizedLabel.match(/\bcamera(?:2)?[\s,]+(\d+)\b/)
+  return match ? Number(match[1]) : undefined
+}
+
+/**
  * Ordena as câmeras da mais indicada para a menos indicada para ler
  * QR pequeno de cupom. A traseira principal (wide comum, com foco de
  * perto) vem primeiro; ultrawide, macro, tele e profundidade vão para
  * o fim, porque costumam não focar de perto ou enquadrar mal o QR; a
  * frontal vai por último, mas NÃO é descartada: os labels do Chrome
- * Android costumam ser genéricos ("camera2 2, facing back") e, sem
+ * Android costumam ser genéricos ("camera 0, facing back") e, sem
  * saber qual lente é qual, esconder câmera da alternância pode deixar
- * a pessoa sem a única que foca. Sem label reconhecível, mantém a
- * ordem do aparelho — e o botão "Trocar câmera" deixa alternar.
+ * a pessoa sem a única que foca. Entre traseiras de label genérico,
+ * vale o menor índice: em teste real no Galaxy do Alessandro
+ * (30/12/2026), a "camera 0, facing back" foi a de imagem mais
+ * nítida. Sem label reconhecível, mantém a ordem do aparelho — e o
+ * botão "Trocar câmera" deixa alternar.
  */
 export function rankQrCameras(
   devices: Array<Pick<MediaDeviceInfo, 'deviceId' | 'kind' | 'label'>>,
@@ -77,14 +91,24 @@ export function rankQrCameras(
   const score = (label: string): number => {
     const text = normalizeCameraLabel(label)
     let points = 0
+    const isFront = /\b(front|user|selfie|frontal|face)\b/.test(text)
+    const isBack = /\b(back|rear|environment|traseira|tras)\b/.test(text)
     if (/\b(main|principal|primary)\b/.test(text)) points += 40
-    if (/\b(back|rear|environment|traseira|tras)\b/.test(text)) points += 10
+    if (isBack) points += 10
+    // Menor índice entre as traseiras primeiro ("camera 0" antes de
+    // "camera 2/3"): é a principal nos labels genéricos. O bônus é
+    // menor que a penalidade de ultrawide/macro/tele, então uma
+    // "camera 0" identificável como ultrawide continua no fim.
+    const index = cameraLabelIndex(text)
+    if (isBack && !isFront && index !== undefined) {
+      points += Math.max(0, 30 - index * 10)
+    }
     // "wide" sozinho costuma ser a principal; só penaliza as variantes.
     if (/ultra[\s-]?wide|super[\s-]?wide|wide[\s-]?angle|grande[\s-]?angular/.test(text)) {
       points -= 60
     }
     if (/\b(macro|tele(photo)?|zoom|depth|profundidade|tof)\b/.test(text)) points -= 50
-    if (/\b(front|user|selfie|frontal|face)\b/.test(text)) points -= 100
+    if (isFront) points -= 100
     return points
   }
   return devices
@@ -228,10 +252,15 @@ export interface QrCameraSession {
 }
 
 const QR_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
-  // Resolução alta ajuda o QR pequeno do cupom a ter pixels
-  // suficientes; "ideal" não falha em aparelho que não alcança.
-  width: { ideal: 1920 },
-  height: { ideal: 1080 },
+  // 1280×720 ideal, sem "exact" e sem forçar proporção: pedir
+  // 1920×1080 pode fazer o Chrome trocar para outra lente lógica ou
+  // recortar o quadro para atender o pedido, justamente saindo da
+  // câmera principal que foca de perto. 720p já dá pixels de sobra
+  // para o QR do cupom com o zoom/recorte central da decodificação,
+  // e "ideal" não falha em aparelho que não alcança.
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  frameRate: { ideal: 30 },
 }
 
 /**
@@ -318,8 +347,9 @@ export async function startQrCameraScan(
   let activeCamera =
     cameras.find((camera) => camera.deviceId === currentDeviceId) ?? cameras[0]
 
-  // Se o navegador caiu numa traseira ruim para QR (ex.: ultrawide) e
-  // há uma principal identificável, troca já na abertura.
+  // Se o navegador caiu numa traseira ruim para QR (ex.: ultrawide ou
+  // "camera 2") e há uma preferida identificável (principal ou
+  // "camera 0"), troca já na abertura.
   const preferred = cameras[0]
   if (preferred && currentDeviceId && preferred.deviceId !== currentDeviceId) {
     try {

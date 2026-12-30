@@ -49,6 +49,35 @@ describe('rankQrCameras', () => {
     ])
   })
 
+  it('labels genéricos: menor índice entre as traseiras primeiro ("camera 0" na frente)', () => {
+    // Formato real do Galaxy do Alessandro (teste de 30/12/2026): a
+    // "camera 0, facing back" foi a de imagem mais nítida, mesmo
+    // enumerada depois das outras traseiras.
+    const devices = [
+      { deviceId: 'cam3', kind: 'videoinput', label: 'camera 3, facing back' },
+      { deviceId: 'frontal', kind: 'videoinput', label: 'camera 1, facing front' },
+      { deviceId: 'cam2', kind: 'videoinput', label: 'camera2 2, facing back' },
+      { deviceId: 'cam0', kind: 'videoinput', label: 'camera 0, facing back' },
+    ] as MediaDeviceInfo[]
+    expect(rankQrCameras(devices).map((camera) => camera.deviceId)).toEqual([
+      'cam0',
+      'cam2',
+      'cam3',
+      'frontal',
+    ])
+  })
+
+  it('ultrawide identificável continua no fim, mesmo com índice menor', () => {
+    const devices = [
+      { deviceId: 'ultra0', kind: 'videoinput', label: 'camera 0, facing back, ultra wide' },
+      { deviceId: 'cam2', kind: 'videoinput', label: 'camera 2, facing back' },
+    ] as MediaDeviceInfo[]
+    expect(rankQrCameras(devices).map((camera) => camera.deviceId)).toEqual([
+      'cam2',
+      'ultra0',
+    ])
+  })
+
   it('sem label reconhecível, mantém a ordem do aparelho', () => {
     const devices = [
       { deviceId: 'a', kind: 'videoinput', label: 'camera2 0, facing back' },
@@ -126,6 +155,59 @@ describe('startQrCameraScan (seleção de câmera)', () => {
       .filter((deviceId) => typeof deviceId === 'object' && deviceId !== null)
       .map((deviceId) => (deviceId as { exact: string }).exact)
     expect(exactIds).toEqual(['principal', 'tele', 'ultra', 'frontal', 'principal'])
+
+    session.stop()
+  })
+
+  it('labels genéricos do Galaxy: abre já na "camera 0" e pede 1280×720 ideal', async () => {
+    const devices = [
+      { deviceId: 'cam3', kind: 'videoinput', label: 'camera 3, facing back' },
+      { deviceId: 'cam2', kind: 'videoinput', label: 'camera 2, facing back' },
+      { deviceId: 'cam0', kind: 'videoinput', label: 'camera 0, facing back' },
+      { deviceId: 'frontal', kind: 'videoinput', label: 'camera 1, facing front' },
+    ] as MediaDeviceInfo[]
+    const getUserMedia = vi.fn(async (constraints: MediaStreamConstraints) => {
+      const video = constraints.video as MediaTrackConstraints
+      // Sem deviceId exato, o navegador fictício cai na camera 2 —
+      // a lente borrada relatada; a nítida é a camera 0.
+      const deviceId =
+        typeof video.deviceId === 'object' && video.deviceId !== null
+          ? (video.deviceId as { exact: string }).exact
+          : 'cam2'
+      return fakeStream(deviceId).stream as unknown as MediaStream
+    })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => devices),
+      },
+    })
+
+    const session = await startQrCameraScan(fakeVideo(), vi.fn())
+
+    // Abriu já na camera 0, a mais nítida no teste real dele.
+    expect(session.activeCamera?.deviceId).toBe('cam0')
+    expect(session.activeCamera?.label).toBe('camera 0, facing back')
+    expect(session.cameras.map((camera) => camera.deviceId)).toEqual([
+      'cam0',
+      'cam2',
+      'cam3',
+      'frontal',
+    ])
+    // Resolução moderada ideal, sem exact: pedir 1920×1080 pode
+    // fazer o Chrome trocar de lente/recortar.
+    for (const call of getUserMedia.mock.calls) {
+      const video = call[0].video as MediaTrackConstraints
+      expect(video.width).toEqual({ ideal: 1280 })
+      expect(video.height).toEqual({ ideal: 720 })
+    }
+
+    // Trocar câmera continua alternando entre todas, em ciclo.
+    expect((await session.switchCamera())?.deviceId).toBe('cam2')
+    expect((await session.switchCamera())?.deviceId).toBe('cam3')
+    expect((await session.switchCamera())?.deviceId).toBe('frontal')
+    expect((await session.switchCamera())?.deviceId).toBe('cam0')
 
     session.stop()
   })
