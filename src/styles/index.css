@@ -1746,6 +1746,70 @@ a:focus-visible {
   overflow: hidden;
 }
 
+.comparison-summary-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--pc-77827a);
+  font-size: 0.68rem;
+  line-height: 1.55;
+}
+
+.comparison-summary-line svg {
+  flex: 0 0 auto;
+  margin-top: 0.12rem;
+}
+
+.estimate-badge {
+  display: inline-block;
+  margin-left: 0.45rem;
+  border-radius: 999px;
+  background: var(--pc-dfe9cc);
+  padding: 0.12rem 0.5rem;
+  color: var(--pc-365044);
+  font-size: 0.58rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.estimate-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  align-self: flex-start;
+  margin-top: 0.45rem;
+  border: 1px solid var(--pc-e2e9db);
+  border-radius: 999px;
+  background: var(--pc-f8faf5);
+  padding: 0.32rem 0.7rem;
+  color: var(--pc-365044);
+  font-size: 0.65rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.comparator-section-compact {
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+.comparator-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.comparator-section-heading h2 {
+  margin: 0;
+}
+
+.comparator-section-heading .estimate-toggle {
+  margin-top: 0;
+}
+
 @media (max-width: 480px) {
   .dashboard-hero {
     padding-top: 20px;

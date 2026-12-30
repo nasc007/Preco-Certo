@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarClock, ClipboardList, History, Plus, ReceiptText, Scale, ShoppingBasket, TrendingDown } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronUp, ClipboardList, History, Plus, ReceiptText, Scale, ShoppingBasket, TrendingDown } from 'lucide-react'
 import { catalogService, priceService, purchaseService, shoppingListService } from '../../app/container'
 import EmptyState from '../../components/EmptyState'
 import InlineNotice from '../../components/InlineNotice'
@@ -96,6 +96,10 @@ function ComparatorPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [showPriceForm, setShowPriceForm] = useState(false)
   const [purchaseSummary, setPurchaseSummary] = useState<PurchasePriceSummary | null>(null)
+  // Detalhe item a item começa recolhido: o cartão mostra só total e cobertura.
+  const [expandedEstimateIds, setExpandedEstimateIds] = useState<Set<string>>(new Set())
+  const [showUnpricedItems, setShowUnpricedItems] = useState(false)
+  const [showSplitItems, setShowSplitItems] = useState(false)
 
   const reload = useCallback(async () => {
     setErrorMessage('')
@@ -173,6 +177,9 @@ function ComparatorPage() {
   useEffect(() => {
     let active = true
     async function loadSelectedBasket() {
+      setExpandedEstimateIds(new Set())
+      setShowUnpricedItems(false)
+      setShowSplitItems(false)
       if (!selectedBasketId) {
         setSelectedItems([])
         setListComparison(undefined)
@@ -237,6 +244,24 @@ function ComparatorPage() {
     }
   }, [selectedBasketId, selectedItems, stores, splitFirstStoreId, splitSecondStoreId])
 
+  // A divisão só simula entre mercados com preço para esta cesta: se o par
+  // escolhido inclui mercado sem cobertura, troca pelos dois de maior cobertura.
+  useEffect(() => {
+    if (!listComparison) return
+    const covered = listComparison.estimates
+      .filter((estimate) => estimate.knownItemCount > 0)
+      .sort((left, right) => right.knownItemCount - left.knownItemCount)
+    if (covered.length < 2) return
+    const coveredIds = new Set(covered.map((estimate) => estimate.storeId))
+    if (
+      splitFirstStoreId && splitSecondStoreId &&
+      splitFirstStoreId !== splitSecondStoreId &&
+      coveredIds.has(splitFirstStoreId) && coveredIds.has(splitSecondStoreId)
+    ) return
+    setSplitFirstStoreId(covered[0].storeId)
+    setSplitSecondStoreId(covered[1].storeId)
+  }, [listComparison, splitFirstStoreId, splitSecondStoreId])
+
   const activeProducts = useMemo(() => products.filter((product) => !product.isArchived), [products])
   const matchingPresentationCount = selectedProduct?.presentations.length ?? 0
 
@@ -297,6 +322,31 @@ function ComparatorPage() {
   const cheapestCompleteEstimate = listComparison?.lowestCompleteStoreId
     ? listComparison.estimates.find((estimate) => estimate.storeId === listComparison.lowestCompleteStoreId)
     : undefined
+  // Só mercados com algum preço para a cesta viram cartão; os demais viram
+  // uma linha resumo, sem "R$ 0,00" em destaque.
+  const comparableEstimates = (listComparison?.estimates ?? [])
+    .filter((estimate) => estimate.knownItemCount > 0)
+    .sort((left, right) =>
+      right.knownItemCount - left.knownItemCount ||
+      left.estimatedTotalCents - right.estimatedTotalCents)
+  const storesWithoutCoverage = (listComparison?.estimates ?? [])
+    .filter((estimate) => estimate.knownItemCount === 0)
+  const completeEstimates = comparableEstimates.filter(
+    (estimate) => estimate.unknownItemCount === 0,
+  )
+  // Selo de menor custo só faz sentido havendo outro mercado completo para
+  // comparar; com um só, ele é apenas o único com cobertura completa.
+  const lowestCostStoreId = completeEstimates.length >= 2
+    ? cheapestCompleteEstimate?.storeId
+    : undefined
+  const canSimulateSplit = comparableEstimates.length >= 2
+  const toggleEstimate = (storeId: string) =>
+    setExpandedEstimateIds((current) => {
+      const next = new Set(current)
+      if (next.has(storeId)) next.delete(storeId)
+      else next.add(storeId)
+      return next
+    })
   const listItemsWithoutAnyPrice = selectedItems.filter((item) =>
     !listComparison?.estimates.some((estimate) =>
       estimate.prices.some((price) => price.listItemId === item.id),
@@ -322,6 +372,7 @@ function ComparatorPage() {
         </button>
       </div>
 
+      {!(tab === 'list' && selectedBasketId) && (<>
       <div className="mb-4">
         <Tip id="preco-anotado-nao-e-gasto">
           Anotar um preço aqui <strong>não é gasto</strong> — é só uma anotação para comparar
@@ -350,6 +401,7 @@ function ComparatorPage() {
           </InlineNotice>
         </div>
       )}
+      </>)}
       {notice && <div className="mb-4"><InlineNotice kind={notice.kind}>{notice.text}</InlineNotice></div>}
       {errorMessage && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -550,28 +602,31 @@ function ComparatorPage() {
                 </div>
               )}
 
-              <div className="list-comparison-notice">
-                <CalendarClock size={17} aria-hidden="true" />
-                <span>
-                  Estimativas baseadas somente nos últimos preços registrados por mercado e produto.
-                  {hasIncompleteBasket ? ' Subtotais parciais não representam o total definitivo da cesta.' : ''}
-                  {hasOldListPrice ? ' Alguns registros têm mais de 30 dias e não são ofertas atuais.' : ''}
-                </span>
-              </div>
+              <p className="comparison-summary-line">
+                <CalendarClock size={14} aria-hidden="true" /> Preços mais recentes por
+                mercado{hasIncompleteBasket ? '; subtotal parcial não é o total da cesta' : ''}
+                {hasOldListPrice ? '; alguns registros têm mais de 30 dias' : ''}.
+              </p>
 
-              {cheapestCompleteEstimate ? (
+              {lowestCostStoreId && cheapestCompleteEstimate ? (
                 <div className="lowest-store-callout">
                   <TrendingDown size={20} aria-hidden="true" />
                   <span>
-                    Menor custo estimado com cobertura completa: <strong>{cheapestCompleteEstimate.storeName}</strong>
+                    Menor custo com cobertura completa: <strong>{cheapestCompleteEstimate.storeName}</strong>
                     {' '}· {formatMoney(cheapestCompleteEstimate.estimatedTotalCents)}
                   </span>
                 </div>
-              ) : (
-                <InlineNotice kind="error">
-                  Não há mercado com preço conhecido para todos os itens; nenhum total é apresentado como definitivo.
-                </InlineNotice>
-              )}
+              ) : completeEstimates.length === 1 ? (
+                <p className="comparison-summary-line">
+                  Só <strong>{completeEstimates[0].storeName}</strong> tem preço para a
+                  cesta inteira — ainda não há outro mercado completo para comparar.
+                </p>
+              ) : comparableEstimates.length > 0 ? (
+                <p className="comparison-summary-line">
+                  Nenhum mercado tem preço para a cesta inteira; os valores abaixo são
+                  subtotais parciais, não o total definitivo.
+                </p>
+              ) : null}
 
               {listComparison.potentialSavingsCents > 0 && (
                 <div className="lowest-store-callout">
@@ -583,46 +638,95 @@ function ComparatorPage() {
                 </div>
               )}
 
-              <div className="list-estimate-grid">
-                {listComparison.estimates.map((estimate) => (
-                  <article key={estimate.storeId} className="list-estimate-card">
-                    <header>
-                      <h2>{estimate.storeName}</h2>
-                      <strong>{formatMoney(estimate.estimatedTotalCents)}</strong>
-                      <span>{estimate.unknownItemCount ? 'Subtotal parcial' : 'Estimativa'}</span>
-                      <small>{estimate.knownItemCount} de {selectedItems.length} itens com preço</small>
-                    </header>
-                    {estimate.prices.map((price) => (
-                      <div className="estimate-price-line" key={price.listItemId}>
-                        <span>{price.itemDescription}</span>
-                        <small>{formatDate(price.observation.observedAt)} · {freshnessLabel(price.observation)}</small>
-                      </div>
-                    ))}
-                    {estimate.unknownItemCount > 0 && (
-                      <p className="estimate-missing">
-                        {estimate.unknownItemCount} item(ns) sem preço comparável neste mercado
-                      </p>
-                    )}
-                  </article>
-                ))}
-              </div>
+              {comparableEstimates.length > 0 && (
+                <div className="list-estimate-grid">
+                  {comparableEstimates.map((estimate) => {
+                    const expanded = expandedEstimateIds.has(estimate.storeId)
+                    return (
+                      <article key={estimate.storeId} className="list-estimate-card">
+                        <header>
+                          <h2>
+                            {estimate.storeName}
+                            {estimate.storeId === lowestCostStoreId && (
+                              <span className="estimate-badge">Menor custo</span>
+                            )}
+                          </h2>
+                          <strong>{formatMoney(estimate.estimatedTotalCents)}</strong>
+                          <span>{estimate.unknownItemCount ? 'Subtotal parcial' : 'Estimativa da cesta'}</span>
+                          <small>{estimate.knownItemCount} de {selectedItems.length} itens com preço</small>
+                          <button
+                            type="button"
+                            className="estimate-toggle"
+                            aria-expanded={expanded}
+                            onClick={() => toggleEstimate(estimate.storeId)}
+                          >
+                            {expanded ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                            {expanded ? 'Ocultar itens' : `Ver itens (${estimate.knownItemCount})`}
+                          </button>
+                        </header>
+                        {expanded && (
+                          <>
+                            {estimate.prices.map((price) => (
+                              <div className="estimate-price-line" key={price.listItemId}>
+                                <span>{price.itemDescription}</span>
+                                <small>
+                                  {formatMoney(price.estimatedLineCents)} · {formatDate(price.observation.observedAt)} · {freshnessLabel(price.observation)}
+                                </small>
+                              </div>
+                            ))}
+                            {estimate.unknownItemCount > 0 && (
+                              <p className="estimate-missing">
+                                {estimate.unknownItemCount} item(ns) sem preço comparável neste mercado
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+
+              {storesWithoutCoverage.length > 0 && (
+                <p className="comparison-summary-line">
+                  {comparableEstimates.length > 0
+                    ? `Outro${storesWithoutCoverage.length === 1 ? '' : 's'} ${storesWithoutCoverage.length} mercado${storesWithoutCoverage.length === 1 ? '' : 's'} ainda sem preços para comparar esta cesta`
+                    : `Nenhum dos ${storesWithoutCoverage.length} mercado${storesWithoutCoverage.length === 1 ? '' : 's'} tem preços para comparar esta cesta`}
+                  {' '}— registre preços ou importe uma nota deles.
+                </p>
+              )}
 
               {listItemsWithoutAnyPrice.length > 0 && (
-                <section className="comparator-section">
-                  <h2>Itens sem preço conhecido</h2>
-                  <p>Não há preços compatíveis para estes itens em nenhum supermercado ativo. Item avulso, sem produto da base, só compara depois de cadastrar o produto.</p>
-                  <ul className="unpriced-items">
-                    {listItemsWithoutAnyPrice.map((item) => (
-                      <li key={item.id}>
-                        {item.description}
-                        {!item.productId ? ' — sem produto da base (cadastre para comparar)' : ''}
-                      </li>
-                    ))}
-                  </ul>
+                <section className="comparator-section comparator-section-compact">
+                  <div className="comparator-section-heading">
+                    <h2>Itens sem preço conhecido ({listItemsWithoutAnyPrice.length})</h2>
+                    <button
+                      type="button"
+                      className="estimate-toggle"
+                      aria-expanded={showUnpricedItems}
+                      onClick={() => setShowUnpricedItems((current) => !current)}
+                    >
+                      {showUnpricedItems ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                      {showUnpricedItems ? 'Ocultar itens' : 'Ver itens'}
+                    </button>
+                  </div>
+                  {showUnpricedItems && (
+                    <>
+                      <p>Não há preços compatíveis para estes itens em nenhum supermercado ativo. Item avulso, sem produto da base, só compara depois de cadastrar o produto.</p>
+                      <ul className="unpriced-items">
+                        {listItemsWithoutAnyPrice.map((item) => (
+                          <li key={item.id}>
+                            {item.description}
+                            {!item.productId ? ' — sem produto da base (cadastre para comparar)' : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                 </section>
               )}
 
-              {activeStores.length >= 2 && (
+              {canSimulateSplit ? (
                 <section className="comparator-section">
                   <h2>Simular divisão entre dois supermercados</h2>
                   <p>Para cada item, a simulação escolhe o menor preço compatível entre os dois mercados selecionados.</p>
@@ -631,14 +735,22 @@ function ComparatorPage() {
                       <span>Primeiro supermercado</span>
                       <select value={splitFirstStoreId} onChange={(event) => setSplitFirstStoreId(event.target.value)}>
                         <option value="">Selecione</option>
-                        {activeStores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+                        {comparableEstimates.map((estimate) => (
+                          <option key={estimate.storeId} value={estimate.storeId}>
+                            {estimate.storeName} ({estimate.knownItemCount} de {selectedItems.length})
+                          </option>
+                        ))}
                       </select>
                     </label>
                     <label className="comparator-select-field">
                       <span>Segundo supermercado</span>
                       <select value={splitSecondStoreId} onChange={(event) => setSplitSecondStoreId(event.target.value)}>
                         <option value="">Selecione</option>
-                        {activeStores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+                        {comparableEstimates.map((estimate) => (
+                          <option key={estimate.storeId} value={estimate.storeId}>
+                            {estimate.storeName} ({estimate.knownItemCount} de {selectedItems.length})
+                          </option>
+                        ))}
                       </select>
                     </label>
                   </div>
@@ -648,22 +760,40 @@ function ComparatorPage() {
                         <span>Estimativa da divisão {listComparison.split.unknownItemCount ? '(parcial)' : ''}</span>
                         <strong>{formatMoney(listComparison.split.estimatedTotalCents)}</strong>
                         <small>{listComparison.split.knownItemCount} de {selectedItems.length} itens com preço</small>
+                        <button
+                          type="button"
+                          className="estimate-toggle"
+                          aria-expanded={showSplitItems}
+                          onClick={() => setShowSplitItems((current) => !current)}
+                        >
+                          {showSplitItems ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                          {showSplitItems ? 'Ocultar itens' : `Ver itens (${listComparison.split.knownItemCount})`}
+                        </button>
                       </header>
-                      {listComparison.split.assignments.map((assignment) => (
-                        <div className="estimate-price-line" key={assignment.listItemId}>
-                          <span>{assignment.itemDescription} <small>→ {assignment.storeName}</small></span>
-                          <small>{formatMoney(assignment.estimatedLineCents)} · {formatDate(assignment.observation.observedAt)} · {freshnessLabel(assignment.observation)}</small>
-                        </div>
-                      ))}
-                      {listComparison.split.unknownItemCount > 0 && (
-                        <p className="estimate-missing">
-                          {listComparison.split.unknownItemCount} item(ns) sem preço nos dois mercados
-                        </p>
+                      {showSplitItems && (
+                        <>
+                          {listComparison.split.assignments.map((assignment) => (
+                            <div className="estimate-price-line" key={assignment.listItemId}>
+                              <span>{assignment.itemDescription} <small>→ {assignment.storeName}</small></span>
+                              <small>{formatMoney(assignment.estimatedLineCents)} · {formatDate(assignment.observation.observedAt)} · {freshnessLabel(assignment.observation)}</small>
+                            </div>
+                          ))}
+                          {listComparison.split.unknownItemCount > 0 && (
+                            <p className="estimate-missing">
+                              {listComparison.split.unknownItemCount} item(ns) sem preço nos dois mercados
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
                   )}
                 </section>
-              )}
+              ) : activeStores.length >= 2 ? (
+                <p className="comparison-summary-line">
+                  Para simular a divisão da cesta entre dois mercados, falta preço
+                  desta cesta em outro mercado.
+                </p>
+              ) : null}
             </>
           )}
         </section>

@@ -175,8 +175,27 @@ describe('Comparador — selecionar compra lançada', () => {
     expect(await screen.findByText(/Comparando a cesta da compra/)).toBeTruthy()
     expect(screen.getAllByText(/40,88/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/2 de 3 itens com preço/).length).toBeGreaterThan(0)
-    // Item avulso marcado como fora, sem preço inventado.
-    expect(screen.getByText(/Item só da nota — sem produto da base/)).toBeTruthy()
+    // Mercado sem nenhum preço não vira cartão com R$ 0,00: vira linha resumo.
+    expect(screen.getByText(/Outro 1 mercado ainda sem preços para comparar esta cesta/)).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Mercado B' })).toBeNull()
+    expect(screen.queryByText(/R\$ 0,00/)).toBeNull()
+    // Detalhe item a item começa recolhido e expande no toque.
+    expect(screen.queryByText('Arroz 5 kg')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Ver itens \(2\)/ }))
+    expect(await screen.findByText('Arroz 5 kg')).toBeTruthy()
+    expect(screen.getByText(/1 item\(ns\) sem preço comparável neste mercado/)).toBeTruthy()
+    // Sem segundo mercado com cobertura, divisão vira uma linha discreta.
+    expect(screen.queryByRole('heading', { name: /Simular divisão/ })).toBeNull()
+    expect(screen.getByText(/falta preço\s+desta cesta em outro mercado/)).toBeTruthy()
+    // Sem outro mercado completo, nada de selo de menor custo.
+    expect(screen.queryByText('Menor custo')).toBeNull()
+    // Item avulso marcado como fora, sem preço inventado (seção recolhida).
+    expect(screen.queryByText(/Item só da nota — sem produto da base/)).toBeNull()
+    const unpricedSection = screen.getByRole('heading', { name: /Itens sem preço conhecido \(1\)/ })
+    fireEvent.click(
+      unpricedSection.parentElement!.querySelector('button')!,
+    )
+    expect(await screen.findByText(/Item só da nota — sem produto da base/)).toBeTruthy()
     // Atalho discreto para a lista editável do mês seguinte.
     expect(
       screen.getByRole('button', { name: /Criar lista desta compra/ }),
@@ -184,6 +203,68 @@ describe('Comparador — selecionar compra lançada', () => {
     // Selecionar/comparar não cria lista nem busca lista salva.
     expect(createFromPurchase).not.toHaveBeenCalled()
     expect(getListById).not.toHaveBeenCalled()
+  })
+
+  it('divisão e selo de menor custo só entre mercados comparáveis', async () => {
+    const listItems: ShoppingListItem[] = [0, 1].map((index) => ({
+      id: `item-${index}`,
+      listId: 'lista-mes',
+      productId: `produto-${index}`,
+      description: `Produto ${index}`,
+      plannedQuantity: 1,
+      plannedUnit: 'pacote',
+      checked: false,
+      sortOrder: index,
+      createdAt: now,
+      updatedAt: now,
+      isArchived: false,
+    }))
+    getListById.mockResolvedValue({ list: existingList, items: listItems })
+    compareList.mockResolvedValue({
+      estimates: [
+        {
+          storeId: 'mercado-a', storeName: 'Mercado A', estimatedTotalCents: 4000,
+          knownItemCount: 2, unknownItemCount: 0, prices: [],
+        },
+        {
+          storeId: 'mercado-b', storeName: 'Mercado B', estimatedTotalCents: 4500,
+          knownItemCount: 2, unknownItemCount: 0, prices: [],
+        },
+        {
+          storeId: 'mercado-c', storeName: 'Mercado C', estimatedTotalCents: 0,
+          knownItemCount: 0, unknownItemCount: 2, prices: [],
+        },
+      ],
+      comparableItemCount: 2,
+      unknownItemCount: 0,
+      potentialSavingsCents: 500,
+      lowestCompleteStoreId: 'mercado-a',
+      lowestCompleteStoreName: 'Mercado A',
+      split: {
+        storeIds: ['mercado-a', 'mercado-b'],
+        estimatedTotalCents: 3900,
+        knownItemCount: 2,
+        unknownItemCount: 0,
+        assignments: [],
+      },
+    })
+    render(<ComparatorPage />)
+    fireEvent.click(await screen.findByRole('tab', { name: /Comparar lista/ }))
+    const select = (await screen.findByLabelText(
+      /Lista de compras ou compra lançada/,
+    )) as HTMLSelectElement
+    fireEvent.change(select, { target: { value: 'lista:lista-mes' } })
+
+    // Selo só no mercado completo mais barato; mercado sem preço vira resumo.
+    expect(await screen.findByText('Menor custo')).toBeTruthy()
+    expect(screen.getByText(/Menor custo com cobertura completa/)).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Mercado C' })).toBeNull()
+    expect(screen.getByText(/Outro 1 mercado ainda sem preços/)).toBeTruthy()
+    // Com dois mercados comparáveis, a divisão aparece (detalhe recolhido).
+    expect(screen.getByRole('heading', { name: /Simular divisão/ })).toBeTruthy()
+    expect(screen.getByText(/Estimativa da divisão/)).toBeTruthy()
+    // Seletores da divisão só oferecem mercados com cobertura.
+    expect(screen.queryByRole('option', { name: /Mercado C/ })).toBeNull()
   })
 
   it('estado vazio honesto sem listas nem compras', async () => {
